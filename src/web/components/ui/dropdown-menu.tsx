@@ -8,7 +8,7 @@ export const DropdownMenuTrigger = MenuPrimitive.Trigger
 export const DropdownMenuRadioGroup = MenuPrimitive.RadioGroup
 
 const itemStyles =
-  'relative flex h-10 cursor-pointer items-center gap-2 rounded-sm px-2 text-base outline-none select-none data-[disabled]:opacity-50 data-[highlighted]:bg-hover md:h-8 md:text-sm'
+  'relative flex h-10 cursor-pointer items-center gap-2 rounded-control px-2 text-base outline-none select-none data-[disabled]:opacity-50 data-[highlighted]:bg-hover data-[highlighted]:shadow-[inset_0_0_0_2px_var(--accent)] md:h-8 md:text-sm'
 
 export function DropdownMenuContent({
   className,
@@ -21,7 +21,7 @@ export function DropdownMenuContent({
         sideOffset={sideOffset}
         collisionPadding={8}
         className={cn(
-          'z-50 min-w-56 rounded-md border border-line bg-raised p-1 text-fg shadow-lg',
+          'z-50 min-w-56 animate-rise rounded-panel border border-control bg-raised p-1 text-fg shadow-sheet',
           className,
         )}
         {...props}

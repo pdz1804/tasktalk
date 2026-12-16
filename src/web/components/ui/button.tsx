@@ -6,11 +6,13 @@ import { cn } from '../../lib/cn.ts'
 
 // 40 px tall on a phone for touch, a tighter 32 px with a mouse.
 export const buttonStyles = cva(
-  'inline-flex shrink-0 items-center justify-center gap-2 rounded-md font-medium whitespace-nowrap transition-colors select-none disabled:pointer-events-none disabled:opacity-50 text-base md:text-sm',
+  'inline-flex shrink-0 items-center justify-center gap-2 rounded-control font-semibold whitespace-nowrap transition duration-(--dur-fast) ease-(--ease-settle) select-none active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 text-base md:text-sm',
   {
     variants: {
       variant: {
-        primary: 'bg-accent text-accent-fg hover:bg-accent-hover',
+        // The offset shadow is ink on paper: decoration that goes when pressed or off.
+        primary:
+          'bg-accent text-accent-fg shadow-[2px_2px_0_var(--fg)] hover:bg-accent-hover active:shadow-none disabled:shadow-none',
         secondary: 'border border-control bg-raised text-fg hover:bg-hover',
         ghost: 'text-fg hover:bg-hover',
         danger: 'bg-danger text-danger-fg hover:opacity-90',

@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { EmptyState, ErrorState } from '../../../src/web/components/empty-state.tsx'
 import { dialogBus, useDialogRequestOf } from '../../../src/web/lib/dialog-bus.ts'
 import { Button } from '../../../src/web/components/ui/button.tsx'
 import { Checkbox } from '../../../src/web/components/ui/checkbox.tsx'
@@ -127,6 +128,35 @@ describe('Checkbox', () => {
   })
 })
 
+describe('Checkbox tick', () => {
+  const draws = () =>
+    screen.getByRole('checkbox').querySelector('svg')?.classList.contains('[&_path]:animate-draw')
+
+  it('stands still on a box that appears already ticked, and is drawn when ticked again', async () => {
+    const user = userEvent.setup()
+    render(<Checkbox aria-label="Done" defaultChecked />)
+    expect(draws()).toBe(false)
+    await user.click(screen.getByRole('checkbox'))
+    await user.click(screen.getByRole('checkbox'))
+    expect(draws()).toBe(true)
+  })
+
+  it('is drawn when a click ticks the box', async () => {
+    const user = userEvent.setup()
+    render(<Checkbox aria-label="Done" />)
+    await user.click(screen.getByRole('checkbox'))
+    expect(draws()).toBe(true)
+  })
+
+  it('is drawn when the box is ticked from outside, and not when it was ticked at first', () => {
+    const { rerender } = render(<Checkbox aria-label="Done" checked />)
+    expect(draws()).toBe(false)
+    rerender(<Checkbox aria-label="Done" checked={false} />)
+    rerender(<Checkbox aria-label="Done" checked />)
+    expect(draws()).toBe(true)
+  })
+})
+
 describe('Select', () => {
   const options = [
     { value: 'low', label: 'Low' },
@@ -154,7 +184,12 @@ describe('Select', () => {
         .getAllByRole('option')
         .map((o) => o.textContent),
     ).toEqual(['Low', 'High'])
-    await user.keyboard('{ArrowDown}{Enter}')
+    await user.keyboard('{ArrowDown}')
+    const marked = within(list).getByRole('option', { name: 'High' })
+    expect(marked).toHaveAttribute('data-highlighted')
+    // The shade alone is too faint to show where the keyboard is.
+    expect(marked).toHaveClass('data-[highlighted]:shadow-[inset_0_0_0_2px_var(--accent)]')
+    await user.keyboard('{Enter}')
     expect(onValueChange).toHaveBeenCalledWith('high')
     await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull())
     expect(trigger).toHaveFocus()
@@ -344,7 +379,11 @@ describe('DropdownMenu', () => {
     expect(within(menu).getAllByRole('menuitem')).toHaveLength(2)
     await expectPieceAccessible(document.body)
 
-    await user.keyboard('{ArrowDown}{ArrowDown}{Enter}')
+    await user.keyboard('{ArrowDown}')
+    const marked = within(menu).getByRole('menuitem', { name: 'Delete' })
+    expect(marked).toHaveAttribute('data-highlighted')
+    expect(marked).toHaveClass('data-[highlighted]:shadow-[inset_0_0_0_2px_var(--accent)]')
+    await user.keyboard('{Enter}')
     expect(onSelect).toHaveBeenCalledTimes(1)
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
     expect(trigger).toHaveFocus()
@@ -386,5 +425,23 @@ describe('Skeleton', () => {
     const { container } = render(<Skeleton className="h-4 w-20" data-testid="s" />)
     expect(screen.getByTestId('s')).toHaveAttribute('aria-hidden', 'true')
     return expectNoViolations(container)
+  })
+})
+
+describe('EmptyState', () => {
+  it('has a drawing that assistive technology skips, a heading and the next step', async () => {
+    const { container } = render(
+      <EmptyState title="No tasks yet" action={<Button>Add task</Button>} />,
+    )
+    expect(container.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByRole('heading', { level: 2, name: 'No tasks yet' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add task' })).toBeInTheDocument()
+    await expectNoViolations(container)
+  })
+
+  it('draws nothing cheerful for a failed load', () => {
+    const { container } = render(<ErrorState onRetry={() => {}} />)
+    expect(screen.getByRole('alert')).toHaveTextContent('Something went wrong')
+    expect(container.querySelector('svg')).toBeNull()
   })
 })

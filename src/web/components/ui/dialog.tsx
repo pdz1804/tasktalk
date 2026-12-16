@@ -39,10 +39,10 @@ function DialogOverlayAndContent({
   const [opener] = useState(() => dialogBus.opener())
   return (
     <>
-      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/40" />
+      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-scrim" />
       <DialogPrimitive.Content
         className={cn(
-          'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-line bg-raised p-5 text-fg shadow-xl',
+          'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 animate-lay overflow-y-auto rounded-panel border border-fg bg-raised p-5 text-fg shadow-sheet',
           className,
         )}
         onCloseAutoFocus={(event) => {
@@ -55,7 +55,7 @@ function DialogOverlayAndContent({
         {...(description === undefined ? { 'aria-describedby': undefined } : {})}
         {...props}
       >
-        <DialogPrimitive.Title className="pr-10 text-lg font-semibold">
+        <DialogPrimitive.Title className="pr-10 font-display text-[1.35rem] leading-tight font-medium italic">
           {title}
         </DialogPrimitive.Title>
         {description !== undefined && (
