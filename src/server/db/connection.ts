@@ -5,11 +5,19 @@ import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import BetterSqlite3 from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
+import type { SQLiteTransactionConfig } from 'drizzle-orm/sqlite-core'
 import type { Database } from '../types.ts'
 import * as schema from './schema.ts'
 
 export const BUSY_TIMEOUT_MS = 5000
 export const IN_MEMORY = ':memory:'
+
+/**
+ * Pass this to every transaction that writes. It takes the write lock at the start, where the busy
+ * timeout waits for another process. A default (deferred) transaction that reads first and writes
+ * later fails at once with "database is locked" instead, without waiting.
+ */
+export const WRITE_TRANSACTION: SQLiteTransactionConfig = { behavior: 'immediate' }
 
 /**
  * Opens (and creates) the SQLite file with write-ahead logging, foreign keys on and a 5-second wait
