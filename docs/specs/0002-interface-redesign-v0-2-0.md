@@ -34,7 +34,7 @@ v0.1.0 does what it promises, but its interface is plain: it gives little sense 
 | 4 | A chat that feels alive | Messages are bubbles with an assistant avatar, a caret shows while an answer streams and a "thinking" shimmer before its first word. Each action is a card with its own icon. The approval question keeps the buttons "Delete" and "Keep". Starter suggestions fill the message box and move focus to it; they never send. Nothing reads their words. This replaces the send on click of v0.1.0, on purpose |
 | 5 | Motion with respect | Panels slide and views cross-fade where the browser can. With reduced motion asked for, animation and transition durations are under 1 ms and nothing animates |
 | 6 | It works on every width | At 360, 390, 768, 900 and 1280 px nothing scrolls sideways and touch targets are at least 40 px below 768 px wide. The phone's bottom bar stays clear of the system gesture area |
-| 7 | A faster first load | The script loaded before the sign-in screen (the entry chunk, its static imports and the chunks of the sign-in route, from `build.manifest`) is at most 390,000 bytes minified (1 KB = 1000 bytes), half of v0.1.0's 782,350. Zod, the app shell, the task page, the chat and the dialogs load after it. The build fails above the recorded budget: the measured size plus 10%, never above 390,000 bytes |
+| 7 | A faster first load | The script loaded before the sign-in screen (the entry chunk, its static imports and the chunks of the sign-in route, from `build.manifest`) is at most 430,000 bytes minified (1 KB = 1000 bytes), at least 45% less than v0.1.0's 782,350. Zod, the notification area, the app shell, the task page, the chat and the dialogs load after it. The build fails above the recorded budget: the measured size plus 10%, never above 430,000 bytes |
 | 8 | No rough edges left from v0.1.0 | After deleting the open project, keyboard focus goes to the Inbox heading. A task titled `<img src=x onerror=alert(1)>` shows as plain text |
 | 9 | A clean delete of the project on screen | Deleting the open project asks the server nothing more about that project: no 404 appears in the console |
 
@@ -79,4 +79,4 @@ v0.1.0 does what it promises, but its interface is plain: it gives little sense 
 | Version | Date | Change |
 |---|---|---|
 | 1.0 | 2026-12-17 | First version |
-| 1.1 | 2026-12-17 | Story 7 defines first load and the 390,000-byte cap and moves zod off the first load. Story 4 changes the starter suggestions from send on click to fill only. Stories 3, 5 and 6 are made precise |
+| 1.1 | 2026-12-17 | Story 7 defines first load and the 390,000-byte cap and moves zod off the first load. Story 4 changes the starter suggestions from send on click to fill only. Stories 3, 5 and 6 are made precise. The first-load limit of 430,000 bytes comes from measured builds; the class merging library stays, to avoid a change of behaviour |

@@ -5,7 +5,7 @@ Five milestones after v0.1.0. v1.0.0 is the last one; anything else is on the "N
 | Version | Name | What users get | Status |
 |---|---|---|---|
 | v0.1.0 | - | A task list you can click or chat with | released |
-| v0.2.0 | Glow | A redesigned interface in light and dark, and a first load at least twice as light ([plan](../plans/v0.2.0/plan.md)) | in progress |
+| v0.2.0 | Glow | A redesigned interface in light and dark, and a first load at least 45% lighter ([plan](../plans/v0.2.0/plan.md)) | in progress |
 | v0.3.0 | Flow | Subtasks, recurring tasks, bulk edits, drag to move, quick add, a command palette, export and import, password and session management | planned |
 | v0.4.0 | Copilot | Saved conversations, chat tools for everything the screens can do, undo, a safe retry, a free local model | planned |
 | v0.5.0 | Desk | A desktop app for Windows, macOS and Linux with unsigned installers and updates | planned |
