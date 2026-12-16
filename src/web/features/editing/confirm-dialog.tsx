@@ -5,7 +5,7 @@ import { Dialog, DialogContent } from '../../components/ui/dialog.tsx'
 import { toast } from '../../components/ui/toast.tsx'
 import type { DialogRequest } from '../../lib/dialog-bus.ts'
 import { invalidateAll } from '../../lib/query.ts'
-import { closeRequest, isNotFound, keepEscape } from './close.ts'
+import { closeRequest, isNotFound } from './close.ts'
 import { FormError } from './field.tsx'
 import { messageOf } from './form-errors.ts'
 import { useSubmit } from './use-submit.ts'
@@ -53,7 +53,7 @@ export function ConfirmDialog({
       <DialogContent
         title={title}
         className="break-words"
-        onKeyDown={keepEscape}
+
         {...(description === undefined ? {} : { description })}
         onCloseAutoFocus={(event) => {
           if (asker instanceof HTMLElement && asker.isConnected) {

@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { ErrorState } from '../../components/empty-state.tsx'
 import { Dialog, DialogContent } from '../../components/ui/dialog.tsx'
 import type { DialogRequest } from '../../lib/dialog-bus.ts'
-import { closeRequest, isNotFound, keepEscape, useGone } from './close.ts'
+import { closeRequest, isNotFound, useGone } from './close.ts'
 import { useTask } from './data.ts'
 import { LoadingFields } from './loading.tsx'
 import { TaskForm } from './task-form.tsx'
@@ -35,10 +35,7 @@ function ExistingTask({ request }: { request: EditRequest }) {
 export function TaskDialog({ request }: { request: TaskRequest }) {
   return (
     <Dialog open onOpenChange={(open) => !open && closeRequest(request)}>
-      <DialogContent
-        title={request.mode === 'create' ? 'New task' : 'Edit task'}
-        onKeyDown={keepEscape}
-      >
+      <DialogContent title={request.mode === 'create' ? 'New task' : 'Edit task'}>
         {request.mode === 'create' ? (
           <TaskForm request={request} />
         ) : (

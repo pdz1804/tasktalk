@@ -1,4 +1,5 @@
-import { useDialogRequest } from '../../lib/dialog-bus.ts'
+import { useEffect } from 'react'
+import { dialogBus, useDialogRequest } from '../../lib/dialog-bus.ts'
 import type { DialogRequest } from '../../lib/dialog-bus.ts'
 import { BusConfirmDialog } from './confirm-dialog.tsx'
 import { ProjectDialog } from './project-dialog.tsx'
@@ -15,8 +16,27 @@ function keyOf(request: DialogRequest): number {
   return nextKey
 }
 
+/**
+ * The page's slide-over panels close on Escape too, so while a dialog is open the key stops here:
+ * it still reaches the dialog's own listener, on the same node, and nothing further.
+ *
+ * Added once, before any dialog exists, to run ahead of the dialog's listener. That one closes the
+ * dialog, and a browser renders before the event goes on: a handler inside the dialog, or one
+ * added after it, would be gone by then.
+ */
+function useEscapeForDialogs(): void {
+  useEffect(() => {
+    const keep = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && dialogBus.get()) event.stopPropagation()
+    }
+    document.addEventListener('keydown', keep, true)
+    return () => document.removeEventListener('keydown', keep, true)
+  }, [])
+}
+
 /** Renders whatever the dialog bus asks for. */
 export function EditingDialogs() {
+  useEscapeForDialogs()
   const request = useDialogRequest()
   if (!request) return null
   switch (request.kind) {

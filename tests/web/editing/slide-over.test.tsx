@@ -1,11 +1,15 @@
 import { act, screen, waitFor } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { flushSync } from 'react-dom'
+import { afterEach, describe, expect, it } from 'vitest'
 import { dialogBus } from '../../../src/web/lib/dialog-bus.ts'
 import type { DialogRequest } from '../../../src/web/lib/dialog-bus.ts'
 import { stubMatchMedia } from '../foundation/helpers.tsx'
 import { setUp, setUpBrowser } from './helpers.tsx'
 
 setUpBrowser()
+
+let stopRendering: () => void = () => {}
+afterEach(() => stopRendering())
 
 const requests: [string, DialogRequest][] = [
   ['new task', { kind: 'task', mode: 'create' }],
@@ -21,6 +25,10 @@ async function openMenu() {
   stubMatchMedia({ width: 360 })
   const t = setUp()
   const menu = await screen.findByRole('button', { name: 'Menu' })
+  // A browser renders between two listeners of one key press, so a closed dialog is gone before
+  // the event goes on. A test batches renders unless told to do the same. Subscribed after the
+  // app is on screen, so it runs after React has heard of the change.
+  stopRendering = dialogBus.subscribe(() => flushSync(() => {}))
   await t.user.click(menu)
   const asker = screen.getByRole('button', { name: 'From the sidebar' })
   asker.focus()
