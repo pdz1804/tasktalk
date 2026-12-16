@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { ReactElement } from 'react'
-import { Link, Navigate, Outlet, useLocation } from 'react-router'
+import { Link, matchPath, Navigate, Outlet, useLocation } from 'react-router'
 import type { RouteObject } from 'react-router'
 import { AppShell } from './components/shell/app-shell.tsx'
 import { EmptyState, ErrorState } from './components/empty-state.tsx'
@@ -126,7 +126,7 @@ export function createSessionLostHandler(
     const { pathname } = router.state.location
     const onPublicScreen =
       pathname === SIGN_IN_PATH ||
-      registry.routes.some((route) => route.public && route.path === pathname)
+      registry.routes.some((route) => route.public && matchPath(route.path, pathname))
     if (onPublicScreen) return
     queryClient.clear()
     void router.navigate(SIGN_IN_PATH, { replace: true })
