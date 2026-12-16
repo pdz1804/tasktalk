@@ -261,6 +261,41 @@ describe('Dialog opened through the dialog bus', () => {
     await waitFor(() => expect(opener).toHaveFocus())
   })
 
+  it('gives focus back to the menu trigger when the request came from a menu item', async () => {
+    const user = userEvent.setup()
+    render(
+      <>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button>Row menu</Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuItem
+              onSelect={() =>
+                dialogBus.open({
+                  kind: 'confirm',
+                  title: 'Delete it?',
+                  confirmLabel: 'Delete',
+                  onConfirm: () => {},
+                })
+              }
+            >
+              Delete
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <BusDialog />
+      </>,
+    )
+    const trigger = screen.getByRole('button', { name: 'Row menu' })
+    await user.click(trigger)
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+    await screen.findByRole('dialog', { name: 'Delete it?' })
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(trigger).toHaveFocus())
+  })
+
   it('does not take focus for a dialog that has its own trigger', async () => {
     const user = userEvent.setup()
     render(

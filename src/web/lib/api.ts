@@ -137,4 +137,5 @@ export const {
   client: api,
   apiFetch,
   unwrap,
+  send: apiSend,
 } = createApi({ onUnauthenticated: () => unauthenticated() })

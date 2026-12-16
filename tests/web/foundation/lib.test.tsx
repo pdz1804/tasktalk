@@ -4,7 +4,13 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { localDate } from '../../../src/shared/dates.ts'
-import { ApiError, createApi, todayParam } from '../../../src/web/lib/api.ts'
+import {
+  ApiError,
+  apiSend,
+  createApi,
+  setUnauthenticatedHandler,
+  todayParam,
+} from '../../../src/web/lib/api.ts'
 import { createDialogBus, dialogBus, useDialogRequestOf } from '../../../src/web/lib/dialog-bus.ts'
 import { HIGHLIGHT_MS, createHighlightStore } from '../../../src/web/lib/highlight.ts'
 import { invalidateAll, queryKeys, shouldRetry } from '../../../src/web/lib/query.ts'
@@ -62,6 +68,19 @@ describe('api client', () => {
       fetch: vi.fn().mockRejectedValue(new TypeError('Failed to fetch')),
     })
     await expect(offline.send('/api/chat')).rejects.toMatchObject({ code: 'NETWORK' })
+  })
+
+  it('exports the shared apiSend, which sends a lost session on a non-credentials route to the handler', async () => {
+    const handler = vi.fn()
+    setUnauthenticatedHandler(handler)
+    vi.stubGlobal(
+      'fetch',
+      fakeFetch({ 'POST /api/chat': () => Response.json(unauthenticated, { status: 401 }) }),
+    )
+    const response = await apiSend('/api/chat', { method: 'POST' })
+    expect(response.status).toBe(401)
+    expect(handler).toHaveBeenCalledTimes(1)
+    setUnauthenticatedHandler(() => {})
   })
 
   it('lets a cancelled request stay a cancellation', async () => {

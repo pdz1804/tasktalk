@@ -19,6 +19,15 @@ export type DialogRequest =
 
 export type DialogKind = DialogRequest['kind']
 
+/**
+ * What should get focus back. A menu item is unmounted by the time the dialog closes, so for one
+ * the menu's trigger (the element the menu is labelled by) stands in.
+ */
+function focusReturnTarget(active: Element | null): Element | null {
+  const labelledBy = active?.closest('[role="menu"]')?.getAttribute('aria-labelledby')
+  return (labelledBy ? document.getElementById(labelledBy) : null) ?? active
+}
+
 /** One dialog at a time: a new request replaces the one open. */
 export function createDialogBus() {
   const store = createStore<DialogRequest | null>(null)
@@ -28,7 +37,7 @@ export function createDialogBus() {
     subscribe: store.subscribe,
     /** Remembers what had focus so the dialog can give it back when it closes. */
     open(request: DialogRequest) {
-      if (store.get() === null) opener = document.activeElement
+      if (store.get() === null) opener = focusReturnTarget(document.activeElement)
       store.set(request)
     },
     close() {
