@@ -8,6 +8,7 @@ import {
   type Project,
   type RenameProjectInput,
 } from '../../shared/projects.ts'
+import { WRITE_TRANSACTION } from '../db/connection.ts'
 import { projects, tasks } from '../db/schema.ts'
 import type { Database, Db } from '../types.ts'
 import { notFound, now, parseInput } from './validate.ts'
@@ -112,7 +113,7 @@ export function createProject(db: Database, userId: string, input: CreateProject
     assertNameFree(tx, userId, name)
     const row = tx.insert(projects).values({ userId, name }).returning().get()
     return toProject(row, 0)
-  })
+  }, WRITE_TRANSACTION)
 }
 
 export function renameProject(
@@ -128,7 +129,7 @@ export function renameProject(
     assertNameFree(tx, userId, name, project.id)
     tx.update(projects).set({ name }).where(eq(projects.id, project.id)).run()
     return getProject(tx, userId, project.id)
-  })
+  }, WRITE_TRANSACTION)
 }
 
 /** Deletes a project; its tasks, open and done, move to the Inbox. */
@@ -142,5 +143,5 @@ export function deleteProject(db: Database, userId: string, projectId: string): 
       .where(and(eq(tasks.projectId, project.id), eq(tasks.userId, userId)))
       .run()
     tx.delete(projects).where(eq(projects.id, project.id)).run()
-  })
+  }, WRITE_TRANSACTION)
 }

@@ -7,6 +7,7 @@ import {
   type Label,
 } from '../../shared/labels.ts'
 import { limits } from '../../shared/limits.ts'
+import { WRITE_TRANSACTION } from '../db/connection.ts'
 import { labels, taskLabels, tasks } from '../db/schema.ts'
 import type { Database, Db } from '../types.ts'
 import { notFound, parseInput } from './validate.ts'
@@ -61,7 +62,7 @@ export function createLabel(db: Database, userId: string, input: CreateLabelInpu
       })
     }
     return toLabel(insertLabel(tx, userId, name), 0)
-  })
+  }, WRITE_TRANSACTION)
 }
 
 /**
