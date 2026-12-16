@@ -57,14 +57,14 @@ function useReceiptEffects(messages: ReturnType<typeof useChat>['messages']) {
 }
 
 /** Keeps the newest text in view unless the person has scrolled up to read. */
-function useFollowBottom(content: unknown) {
+function useFollowBottom(content: unknown, status: string) {
   const ref = useRef<HTMLDivElement>(null)
   const following = useRef(true)
 
   useEffect(() => {
     const element = ref.current
     if (element && following.current) element.scrollTop = element.scrollHeight
-  }, [content])
+  }, [content, status])
 
   return {
     ref,
@@ -99,7 +99,7 @@ export function ChatPanel() {
   })
   const { messages, error } = chat
   useReceiptEffects(messages)
-  const { ref: listRef, onScroll, follow } = useFollowBottom(messages)
+  const { ref: listRef, onScroll, follow } = useFollowBottom(messages, chat.status)
   const [draft, setDraft] = useState('')
   const input = useRef<HTMLTextAreaElement>(null)
 

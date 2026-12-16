@@ -412,6 +412,27 @@ describe('a failed answer', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  it('scrolls down to the message and its button', async () => {
+    // jsdom has no layout: the list is taller once the error is in it.
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) {
+      return this.querySelector('[role="alert"]') ? 500 : 100
+    })
+    const { user } = setup({
+      answers: [
+        () =>
+          Response.json(
+            { error: { code: 'RATE_LIMITED', message: 'Too many messages.' } },
+            { status: 429 },
+          ),
+      ],
+    })
+    await write(user, 'hello')
+    await screen.findByRole('alert')
+    await waitFor(() =>
+      expect(screen.getByRole('region', { name: 'Messages' }).scrollTop).toBe(500),
+    )
+  })
+
   it('has a sentence of its own when the server cannot be reached', async () => {
     const { user } = setup({
       answers: [
