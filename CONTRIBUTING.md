@@ -7,7 +7,7 @@ TaskTalk is built with the [pdz harness](https://github.com/pdz1804/pdz-harness)
 1. Install Node 24 (see `.nvmrc`).
 2. Clone the repo and run `git config core.hooksPath .githooks` once. This turns on the commit hooks.
 3. Install the harness so the hooks can call it: `npx -y github:pdz1804/pdz-harness install`. Without it the hooks warn and skip the harness checks; the built-in checks still run.
-4. Once the app exists: `npm install`, then `npm run dev`.
+4. Run `npm install`, then `npm run dev`. Before the first `npm run test:e2e`, run `npx playwright install chromium`.
 
 ## Making a change
 
