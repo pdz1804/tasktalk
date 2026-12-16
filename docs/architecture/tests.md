@@ -110,7 +110,10 @@ Run against the built app on port 4312 (fresh `data/e2e.db`, the scripted mock m
 
 | Suite | Measured | Limit | On |
 |---|---|---|---|
-| Every app suite | not yet: no code | Commit 10 s, push 60 s, pull request 5 min | 2026-12-16 |
+| `npm run lint` | 10 s, scaffold only | Commit 10 s | 2026-12-16 |
+| `npm run typecheck` | 8 s, scaffold only | Push 60 s | 2026-12-16 |
+| `npm test` | 11 s, 90 tests, scaffold only | Push 60 s | 2026-12-16 |
+| `npm run build` | 3 s, scaffold only | Pull request 5 min | 2026-12-16 |
 
 Shards: none. Measure after the end-to-end task lands; shard only a suite measured over 5 minutes.
 
