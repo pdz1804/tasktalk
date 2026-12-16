@@ -9,15 +9,16 @@ Which command proves what, where it runs and how it is joined. Written for v0.1.
 
 | Kind | Command | Where it runs | Shards |
 |---|---|---|---|
-| Lint and format | npm run lint | commit (changed files), CI job `lint` | none |
-| Types | npm run typecheck | push, CI job `typecheck` | none |
-| Backend (units: services, auth rules, tools, schemas) | npx vitest run --project server | push, CI job `unit` on ubuntu-latest and windows-latest | none |
-| Frontend (components, hooks, grouping, registry) | npx vitest run --project web | push, CI job `unit` on ubuntu-latest and windows-latest | none |
-| Integration (REST and chat routes on a real in-memory SQLite) | npx vitest run --project server tests/server/api tests/server/ai | CI job `unit` (same run as Backend) | none |
+| Lint and format | `npm run lint` | commit (changed files), CI job `lint` | none |
+| Types | `npm run typecheck` | push, CI job `typecheck` | none |
+| Unit and integration, every vitest project at once | `npm test` | push, CI job `unit` on ubuntu-latest and windows-latest | none |
+| Backend (units: services, auth rules, tools, schemas), a part of the row above | npx vitest run --project server | the same run | none |
+| Frontend (components, hooks, grouping, registry), a part of the row above | npx vitest run --project web | the same run | none |
+| Integration (REST and chat routes on a real in-memory SQLite) | npx vitest run --project server tests/server/api tests/server/ai | the same run | none |
 | Contract (error body, route table, tool input shapes, UI message stream) | not needed as a separate suite: the Hono app type is shared with the web client and checked by npm run typecheck, and the route table and error body are asserted in the integration tests | | |
 | End to end (Playwright, Chromium only, with axe) | npm run test:e2e | CI job `e2e`, which switches itself on when playwright.config.ts exists (decision 0007) | none |
 | Live model (opt-in) | npx vitest run tests/live | the owner's computer only, with `AI_API_KEY` set; CI never sets it, so the suite reports as skipped | none |
-| Build | npm run build | CI job `build` | none |
+| Build | `npm run build` | CI job `build` | none |
 | Smoke | the end-to-end suite runs against npm run build output started by npm start, so it is the smoke test | CI job `e2e` on main and pull requests | none |
 
 npm test runs the Backend, Frontend and Integration rows together (all vitest projects, including the skipped live suite). The model in every CI test is the AI SDK mock; the live suite is the one place a real model is called, and it never runs without a key.
@@ -100,6 +101,10 @@ Run against the built app on port 4312 (fresh `data/e2e.db`, the scripted mock m
 | Workflow lint | actionlint | CI job `workflows` |
 | Secret scan | gitleaks | CI job `secrets` |
 | Commit messages | .github/scripts/check-commits.mjs | CI job `commits`, on pull requests |
+| Lint and format | `npm run lint` | CI job `lint` |
+| Types | `npm run typecheck` | CI job `typecheck` |
+| Unit and integration | `npm test` | CI job `unit`, on ubuntu-latest and windows-latest |
+| Build | `npm run build` | CI job `build` |
 
 ## Times
 
