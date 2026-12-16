@@ -8,6 +8,8 @@ import { ToolCard } from './tool-card.tsx'
 interface MessageListProps {
   messages: UIMessage[]
   busy: boolean
+  /** A request is out and nothing of its answer has come back. */
+  waiting: boolean
   /** The last answer broke off and may have changed something. */
   unsure: boolean
   onAnswer: (approvalId: string, approved: boolean) => void
@@ -36,7 +38,16 @@ function AssistantRow({ children }: { children: ReactNode }) {
   )
 }
 
-export function MessageList({ messages, busy, unsure, onAnswer }: MessageListProps) {
+/** Forced colours paint no gradient, so the words get a colour of their own there. */
+function Thinking() {
+  return (
+    <p className="bg-[linear-gradient(100deg,var(--fg-muted)_35%,var(--fg)_50%,var(--fg-muted)_65%)] bg-[length:220%_100%] bg-clip-text py-1 text-transparent motion-safe:animate-shimmer forced-colors:bg-none forced-colors:text-[CanvasText]">
+      Thinking…
+    </p>
+  )
+}
+
+export function MessageList({ messages, busy, waiting, unsure, onAnswer }: MessageListProps) {
   const deleted = deletedTaskIds(messages)
   const last = messages.at(-1)
   const thinking = busy && (last?.role !== 'assistant' || !hasContent(last))
@@ -97,14 +108,17 @@ export function MessageList({ messages, busy, unsure, onAnswer }: MessageListPro
           )
         }
         if (!hasContent(message)) return null
-        return <AssistantRow key={message.id}>{partsOf(message)}</AssistantRow>
+        return (
+          <AssistantRow key={message.id}>
+            {partsOf(message)}
+            {/* A continued answer keeps its row, so the wait is shown at its end. */}
+            {waiting && message === last && <Thinking />}
+          </AssistantRow>
+        )
       })}
       {thinking && (
         <AssistantRow>
-          {/* Forced colours paint no gradient, so the words get a colour of their own there. */}
-          <p className="bg-[linear-gradient(100deg,var(--fg-muted)_35%,var(--fg)_50%,var(--fg-muted)_65%)] bg-[length:220%_100%] bg-clip-text py-1 text-transparent motion-safe:animate-shimmer forced-colors:bg-none forced-colors:text-[CanvasText]">
-            Thinking…
-          </p>
+          <Thinking />
         </AssistantRow>
       )}
     </ul>

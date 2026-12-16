@@ -231,7 +231,13 @@ export function ChatPanel() {
           </div>
         )}
         {messages.length > 0 && (
-          <MessageList messages={messages} busy={busy} unsure={unsure} onAnswer={answer} />
+          <MessageList
+            messages={messages}
+            busy={busy}
+            waiting={chat.status === 'submitted'}
+            unsure={unsure}
+            onAnswer={answer}
+          />
         )}
         {(error !== undefined || unsure) && (
           <div

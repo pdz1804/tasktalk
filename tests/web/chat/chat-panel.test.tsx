@@ -70,6 +70,26 @@ function dropped(script: Script) {
   return { response, drop: () => drop() }
 }
 
+/** The same stream, with nothing of it arriving before `release` is called. */
+function held(script: Script) {
+  let release = () => {}
+  const released = new Promise<void>((resolve) => (release = resolve))
+  const response = () => {
+    const source = streamed(script)
+    const reader = source.body!.getReader()
+    const body = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        await released
+        const { value } = await reader.read()
+        if (value) controller.enqueue(value)
+        else controller.close()
+      },
+    })
+    return new Response(body, { headers: source.headers })
+  }
+  return { response, release: () => release() }
+}
+
 const say = (writer: UIMessageStreamWriter, text: string, id = 't1') => {
   writer.write({ type: 'text-start', id })
   writer.write({ type: 'text-delta', id, delta: text })
@@ -613,6 +633,27 @@ describe('a failed answer', () => {
     expect(screen.getByRole('button', { name: /Created 'Pay rent'/ })).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(bodies[1]?.messages.map((message) => message.role)).toEqual(['user', 'assistant'])
+  })
+
+  it('shows that it is thinking while a kept answer is being continued', async () => {
+    const next = held((writer) => say(writer, 'All done.'))
+    const { user } = setup({
+      answers: [
+        () =>
+          streamed((writer) => {
+            created(writer)
+            writer.write({ type: 'error', errorText: SERVER_ERROR })
+          }),
+        next.response,
+      ],
+    })
+    await write(user, 'add rent')
+    await user.click(await screen.findByRole('button', { name: 'Try again' }))
+    expect(within(conversation()).getByText('Thinking…')).toBeInTheDocument()
+    expect(within(conversation()).getAllByText('Assistant:')).toHaveLength(1)
+    await act(async () => next.release())
+    await within(conversation()).findByText('All done.')
+    expect(screen.queryByText('Thinking…')).not.toBeInTheDocument()
   })
 
   it('asks again from the question when nothing was done, after a refusal too', async () => {
