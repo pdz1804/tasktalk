@@ -1,10 +1,13 @@
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useQuery } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiFetch } from '../../../src/web/lib/api.ts'
+import { routes as authRoutes } from '../../../src/web/features/auth/routes.tsx'
+import { routes as taskRoutes } from '../../../src/web/features/tasks/routes.tsx'
+import { apiFetch, ChunkError } from '../../../src/web/lib/api.ts'
 import { invalidateMe } from '../../../src/web/lib/query.ts'
 import type { Feature } from '../../../src/web/registry.ts'
+import { PartBoundary } from '../../../src/web/router.tsx'
 import {
   fakeFetch,
   renderApp,
@@ -191,5 +194,202 @@ describe('a session lost in the middle of use', () => {
     )
     expect(failure).toMatchObject({ code: 'INVALID_CREDENTIALS' })
     expect(router.state.location.pathname).toBe('/sign-up')
+  })
+})
+
+const unreachable = 'Could not reach the server. Check your connection and try again.'
+const notLoaded = () => {
+  throw new TypeError('Failed to fetch dynamically imported module')
+}
+
+describe('a part that is loaded when needed', () => {
+  afterEach(() => {
+    vi.doUnmock('../../../src/web/features/tasks/task-page.tsx')
+    vi.doUnmock('../../../src/shared/auth.ts')
+    vi.doUnmock('../../../src/shared/errors.ts')
+    vi.doUnmock('../../../src/shared/user.ts')
+    vi.doUnmock('../../../src/web/features/chat/chat-panel.tsx')
+  })
+
+  const tasksFeature = { './features/tasks/index.ts': { routes: taskRoutes } }
+  const authFeature = { './features/auth/index.ts': { routes: authRoutes } }
+
+  it('shows a loading state until a screen arrives, then the message when it cannot', async () => {
+    let fail = () => {}
+    vi.doMock(
+      '../../../src/web/features/tasks/task-page.tsx',
+      () =>
+        new Promise((_resolve, reject) => {
+          fail = () => reject(new TypeError('Failed to fetch dynamically imported module'))
+        }),
+    )
+    renderApp({
+      features: tasksFeature,
+      path: '/inbox',
+      fetch: fakeFetch({ 'GET /api/me': signedIn() }),
+    })
+    expect(await screen.findByRole('complementary', { name: 'Sidebar' })).toBeInTheDocument()
+    expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument()
+
+    act(() => fail())
+    expect(await screen.findByRole('alert')).toHaveTextContent(unreachable)
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+  })
+
+  it('says so under the sign-in form when its schema cannot be loaded, and sends nothing', async () => {
+    vi.doMock('../../../src/shared/auth.ts', notLoaded)
+    const fetch = fakeFetch({ 'GET /api/me': sessionGone })
+    renderApp({ features: authFeature, fetch, path: '/sign-in' })
+    const user = userEvent.setup()
+    await user.type(await screen.findByLabelText('Email'), 'su@example.com')
+    await user.type(screen.getByLabelText('Password'), 'long enough password')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(unreachable)
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled()
+    expect(fetch.calls.map((call) => call.path)).toEqual(['/api/me'])
+  })
+
+  it.each([
+    ['cannot be loaded', notLoaded],
+    ['never arrives', () => new Promise<never>(() => {})],
+  ])('leads to sign-in on a 401 when the zod chunk for errors %s', async (_case, chunk) => {
+    vi.doMock('../../../src/shared/errors.ts', chunk)
+    let expired = false
+    const fetch = fakeFetch({
+      'GET /api/me': (request) => (expired ? sessionGone(request) : signedIn()(request)),
+      'GET /api/tasks': (request) =>
+        expired ? sessionGone(request) : Response.json({ tasks: ['a'] }),
+    })
+    const { router, queryClient } = renderApp({ features, fetch })
+    await screen.findByRole('heading', { name: 'Tasks: a' })
+
+    expired = true
+    await act(() => queryClient.invalidateQueries({ queryKey: ['tasks'] }))
+
+    expect(await screen.findByRole('heading', { name: 'Sign in page' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/sign-in')
+    await waitFor(() => expect(queryClient.getQueryData(['tasks'])).toBeUndefined())
+  })
+
+  it.each([
+    ['cannot be loaded', notLoaded],
+    ['never arrives', () => new Promise<never>(() => {})],
+  ])('shows why a sign-in was refused when the zod chunk for errors %s', async (_case, chunk) => {
+    vi.doMock('../../../src/shared/errors.ts', chunk)
+    const fetch = fakeFetch({
+      'GET /api/me': sessionGone,
+      'POST /api/auth/sign-in': () =>
+        Response.json(
+          { error: { code: 'INVALID_CREDENTIALS', message: 'Incorrect email or password.' } },
+          { status: 401 },
+        ),
+    })
+    renderApp({ features: authFeature, fetch, path: '/sign-in' })
+    const user = userEvent.setup()
+    await user.type(await screen.findByLabelText('Email'), 'su@example.com')
+    await user.type(screen.getByLabelText('Password'), 'long enough password')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Incorrect email or password.')
+  })
+
+  it('sends nothing when the form was left while its schema was loading', async () => {
+    let release = () => {}
+    vi.doMock(
+      '../../../src/shared/auth.ts',
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve(vi.importActual('../../../src/shared/auth.ts'))
+        }),
+    )
+    const fetch = fakeFetch({ 'GET /api/me': sessionGone })
+    const { router } = renderApp({ features: authFeature, fetch, path: '/sign-in' })
+    const user = userEvent.setup()
+    await user.type(await screen.findByLabelText('Email'), 'su@example.com')
+    await user.type(screen.getByLabelText('Password'), 'long enough password')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    await act(async () => {
+      await router.navigate('/sign-up')
+    })
+
+    await act(async () => {
+      release()
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    })
+    expect(fetch.calls.filter((call) => call.method === 'POST')).toEqual([])
+  })
+
+  it('reloads the page on Try again when the account schema did not arrive', async () => {
+    vi.doMock('../../../src/shared/user.ts', notLoaded)
+    const reload = vi.fn()
+    vi.stubGlobal('location', { reload })
+    renderApp({ features, fetch: fakeFetch({ 'GET /api/me': signedIn() }) })
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Try again' }))
+    expect(reload).toHaveBeenCalledOnce()
+  })
+
+  it('reloads the page on Try again when a part did not arrive', async () => {
+    const reload = vi.fn()
+    vi.stubGlobal('location', { reload })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const Missing = () => {
+      throw new ChunkError()
+    }
+    render(
+      <PartBoundary>
+        <Missing />
+      </PartBoundary>,
+    )
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }))
+    expect(reload).toHaveBeenCalledOnce()
+    vi.mocked(console.error).mockRestore()
+  })
+
+  it('passes any other error on instead of calling it a lost connection', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const Broken = () => {
+      throw new Error('a bug in a screen')
+    }
+    expect(() =>
+      render(
+        <PartBoundary>
+          <Broken />
+        </PartBoundary>,
+      ),
+    ).toThrow('a bug in a screen')
+    vi.mocked(console.error).mockRestore()
+  })
+
+  it('redirects a signed-out visit even when the account schema cannot be loaded', async () => {
+    vi.doMock('../../../src/shared/user.ts', notLoaded)
+    renderApp({ features, fetch: fakeFetch({ 'GET /api/me': sessionGone }) })
+    expect(await screen.findByRole('heading', { name: 'Sign in page' })).toBeInTheDocument()
+  })
+
+  it('says so when the account schema cannot be loaded for a signed-in person', async () => {
+    vi.doMock('../../../src/shared/user.ts', notLoaded)
+    renderApp({ features, fetch: fakeFetch({ 'GET /api/me': signedIn() }) })
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Could not load your account')
+    expect(alert).toHaveTextContent(unreachable)
+  })
+
+  it('is fetched ahead for the chat and the sign-in schema once the browser is idle', async () => {
+    const idle: (() => void)[] = []
+    vi.stubGlobal('requestIdleCallback', (run: () => void) => idle.push(run))
+    const chat = vi.fn(() => ({ ChatPanel: () => null }))
+    const schemas = vi.fn(() => ({}))
+    vi.doMock('../../../src/web/features/chat/chat-panel.tsx', chat)
+    vi.doMock('../../../src/shared/auth.ts', schemas)
+    vi.resetModules()
+    await import('../../../src/web/features/chat/index.ts')
+    await import('../../../src/web/features/auth/screens.ts')
+    expect(chat).not.toHaveBeenCalled()
+    expect(schemas).not.toHaveBeenCalled()
+
+    idle.forEach((run) => run())
+    await waitFor(() => expect(chat).toHaveBeenCalled())
+    await waitFor(() => expect(schemas).toHaveBeenCalled())
   })
 })

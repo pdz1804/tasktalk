@@ -1,7 +1,6 @@
 import { hc } from 'hono/client'
 import type { AppType } from '../../server/app.ts'
 import { localDate } from '../../shared/dates.ts'
-import { errorBodySchema } from '../../shared/errors.ts'
 import type { ErrorBody, ErrorCode, FieldErrors } from '../../shared/errors.ts'
 
 /**
@@ -32,6 +31,32 @@ export class ApiError extends Error {
   }
 }
 
+const UNREACHABLE = 'Could not reach the server. Check your connection and try again.'
+
+/**
+ * A piece of the app that is loaded when needed did not arrive. The browser remembers a failed
+ * `import()`, so only a reload of the page fetches it again.
+ */
+export class ChunkError extends ApiError {
+  constructor() {
+    super(0, 'NETWORK', UNREACHABLE)
+  }
+}
+
+/** Wraps an `import()`, so that failing to load reads like any other lost connection. */
+export function loadPart<T>(part: Promise<T>): Promise<T> {
+  return part.catch(() => {
+    throw new ChunkError()
+  })
+}
+
+/** Fetches a part before it is asked for. A failure is left for whoever needs the part to report. */
+export function prefetchWhenIdle(load: () => Promise<unknown>): void {
+  const run = () => void load().catch(() => {})
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(run)
+  else setTimeout(run, 2000)
+}
+
 export interface ApiOptions {
   /** The network call; tests pass their own. */
   fetch?: typeof fetch
@@ -42,14 +67,48 @@ export interface ApiOptions {
   onUnauthenticated?: () => void
 }
 
+// The same codes and shape as `errorBodySchema`, checked by hand: the 401 guard must never wait for
+// a part of the app to load. The type makes a new code fail the typecheck until it is listed here.
+const knownCodes: Record<ErrorCode, true> = {
+  VALIDATION_ERROR: true,
+  UNAUTHENTICATED: true,
+  INVALID_CREDENTIALS: true,
+  FORBIDDEN_ORIGIN: true,
+  PROTECTED: true,
+  NOT_FOUND: true,
+  EMAIL_TAKEN: true,
+  LIMIT_REACHED: true,
+  CONFLICT: true,
+  PAYLOAD_TOO_LARGE: true,
+  RATE_LIMITED: true,
+  INTERNAL: true,
+  MODEL_ERROR: true,
+  MODEL_NOT_CONFIGURED: true,
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+function isErrorBody(body: unknown): body is ErrorBody {
+  if (!isRecord(body) || !isRecord(body.error)) return false
+  const { code, message, fields } = body.error
+  return (
+    typeof code === 'string' &&
+    Object.hasOwn(knownCodes, code) &&
+    typeof message === 'string' &&
+    (fields === undefined ||
+      (isRecord(fields) && Object.values(fields).every((value) => typeof value === 'string')))
+  )
+}
+
 export interface JsonRequest extends Omit<RequestInit, 'body'> {
   json?: unknown
 }
 
 async function readErrorBody(response: Response): Promise<ErrorBody | undefined> {
   try {
-    const parsed = errorBodySchema.safeParse(await response.clone().json())
-    return parsed.success ? parsed.data : undefined
+    const body: unknown = await response.clone().json()
+    return isErrorBody(body) ? body : undefined
   } catch {
     return undefined
   }
@@ -80,11 +139,7 @@ export function createApi(options: ApiOptions = {}) {
     } catch (error) {
       // A request the caller cancelled is not a network failure.
       if (error instanceof DOMException && error.name === 'AbortError') throw error
-      throw new ApiError(
-        0,
-        'NETWORK',
-        'Could not reach the server. Check your connection and try again.',
-      )
+      throw new ApiError(0, 'NETWORK', UNREACHABLE)
     }
     if (response.status === 401) {
       const body = await readErrorBody(response)

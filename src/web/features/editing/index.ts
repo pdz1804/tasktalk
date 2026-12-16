@@ -1,4 +1,7 @@
+import { lazy } from 'react'
+import { loadPart } from '../../lib/api.ts'
 import type { Feature } from '../../registry.ts'
-import { EditingDialogs } from './editing-dialogs.tsx'
 
-export const overlays: Feature['overlays'] = EditingDialogs
+export const overlays: Feature['overlays'] = lazy(() =>
+  loadPart(import('./editing-dialogs.tsx')).then((m) => ({ default: m.EditingDialogs })),
+)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildRegistry } from '../../../src/web/registry.ts'
+import { buildRegistry, registry as installed } from '../../../src/web/registry.ts'
 import type { Feature } from '../../../src/web/registry.ts'
 
 const Sidebar = () => null
@@ -69,5 +69,15 @@ describe('feature registry', () => {
         './features/b/index.ts': { chatPanel: Chat },
       }),
     ).toThrow(/chat panel is provided by both/)
+  })
+})
+
+describe('installed features', () => {
+  it('are all there at start, with their screens and chat still to be loaded', () => {
+    expect(installed.routes.map((route) => route.path)).toContain('/sign-in')
+    const slots = [...installed.sidebar, ...installed.overlays, installed.chatPanel]
+    expect(installed.sidebar).not.toHaveLength(0)
+    expect(installed.overlays).not.toHaveLength(0)
+    for (const slot of slots) expect(slot).toHaveProperty('$$typeof', Symbol.for('react.lazy'))
   })
 })

@@ -1,16 +1,18 @@
 import { useQuery } from '@tanstack/react-query'
-import { z } from 'zod'
-import { userSchema } from '../../shared/user.ts'
-import { apiFetch } from './api.ts'
+import { apiFetch, loadPart } from './api.ts'
 import { queryKeys } from './query.ts'
-
-const meSchema = z.object({ user: userSchema })
 
 /** The signed-in person. A 401 here is how the app learns there is no session. */
 export function useMe() {
   return useQuery({
     queryKey: queryKeys.me,
-    queryFn: async () => meSchema.parse(await apiFetch('/me')).user,
+    queryFn: async () => {
+      // Started with the request, awaited after it: a 401 must not wait on, or be hidden by, this.
+      const schema = loadPart(import('../../shared/user.ts'))
+      schema.catch(() => {})
+      const body = await apiFetch<{ user?: unknown } | undefined>('/me')
+      return (await schema).userSchema.parse(body?.user)
+    },
     staleTime: 5 * 60_000,
   })
 }

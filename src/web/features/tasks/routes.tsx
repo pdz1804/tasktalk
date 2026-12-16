@@ -1,7 +1,12 @@
+import { lazy } from 'react'
 import { Navigate, useParams } from 'react-router'
+import { loadPart } from '../../lib/api.ts'
 import type { FeatureRoute } from '../../registry.ts'
-import { TaskPage } from './task-page.tsx'
 import { viewPaths } from './views.ts'
+
+const TaskPage = lazy(() =>
+  loadPart(import('./task-page.tsx')).then((m) => ({ default: m.TaskPage })),
+)
 
 // Each view is keyed, so filters and an open editor never carry over to another one.
 function ProjectPage() {
