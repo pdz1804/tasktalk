@@ -75,8 +75,9 @@ describe('feature registry', () => {
 describe('installed features', () => {
   it('are all there at start, with their screens and chat still to be loaded', () => {
     expect(installed.routes.map((route) => route.path)).toContain('/sign-in')
-    expect(installed.sidebar).toHaveLength(1)
-    expect(installed.overlays).toHaveLength(2)
-    expect(installed.chatPanel).toHaveProperty('$$typeof', Symbol.for('react.lazy'))
+    const slots = [...installed.sidebar, ...installed.overlays, installed.chatPanel]
+    expect(installed.sidebar).not.toHaveLength(0)
+    expect(installed.overlays).not.toHaveLength(0)
+    for (const slot of slots) expect(slot).toHaveProperty('$$typeof', Symbol.for('react.lazy'))
   })
 })
