@@ -4,6 +4,7 @@ import { createUIMessageStream, createUIMessageStreamResponse } from 'ai'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Task } from '../../../src/shared/tasks.ts'
 import * as chat from '../../../src/web/features/chat/index.ts'
+import * as editing from '../../../src/web/features/editing/index.ts'
 import * as tasksFeature from '../../../src/web/features/tasks/index.ts'
 import { dialogBus } from '../../../src/web/lib/dialog-bus.ts'
 import { highlightStore } from '../../../src/web/lib/highlight.ts'
@@ -42,7 +43,7 @@ function answer(taskId: string): Response {
   })
 }
 
-/** Both features over a server that lists by view, status and search, as the real one does. */
+/** The features over a server that lists by view, status and search, as the real one does. */
 async function setup({ width = 1280, path = '/inbox', task = makeTask(), gone = false } = {}) {
   stubMatchMedia({ width })
   let labels = [
@@ -86,7 +87,11 @@ async function setup({ width = 1280, path = '/inbox', task = makeTask(), gone = 
         : Response.json(task),
   })
   const app = renderApp({
-    features: { './features/chat/index.ts': chat, './features/tasks/index.ts': tasksFeature },
+    features: {
+      './features/chat/index.ts': chat,
+      './features/editing/index.ts': editing,
+      './features/tasks/index.ts': tasksFeature,
+    },
     fetch,
     path,
   })
@@ -173,12 +178,8 @@ describe('focus after a label is deleted from the sidebar', () => {
     const trigger = await screen.findByRole('button', { name: `Actions for label ${name}` })
     await user.click(trigger)
     await user.click(await screen.findByRole('menuitem', { name: 'Delete' }))
-    await waitFor(() => expect(dialogBus.get()).not.toBeNull())
-    const request = dialogBus.get()
-    if (request?.kind !== 'confirm') throw new Error('no confirmation was asked for')
-    // What the dialog does: run the action, then close.
-    await act(async () => request.onConfirm())
-    act(() => dialogBus.close())
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Delete label' }))
     await waitFor(() => expect(trigger).not.toBeInTheDocument())
     await waitFor(() => expect(neighbour()).toHaveFocus())
   })
