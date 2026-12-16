@@ -80,7 +80,7 @@ export function held() {
  * The app with only the editing feature, a signed-in person and a button to open dialogs from.
  * `invalidated` tells whether the lists were told to ask again.
  */
-export function setUp(handlers: Handlers = {}) {
+export function setUp(handlers: Handlers = {}, path = '/') {
   const fetch = fakeFetch({
     'GET /api/me': signedIn(),
     'GET /api/projects': () => Response.json(projects),
@@ -92,7 +92,8 @@ export function setUp(handlers: Handlers = {}) {
   const listKey = queryKeys.tasks.list({ view: 'inbox' })
   queryClient.setQueryData(listKey, [])
 
-  renderApp({
+  const { router } = renderApp({
+    path,
     fetch,
     queryClient,
     features: {
@@ -100,6 +101,9 @@ export function setUp(handlers: Handlers = {}) {
       './features/page/index.ts': {
         routes: [
           { path: '/', element: <button type="button">Opener</button> },
+          // The pages the list feature has, by the addresses it gives them.
+          { path: '/inbox', element: <button type="button">Opener</button> },
+          { path: '/projects/:projectId', element: <button type="button">Opener</button> },
           // Where a lost session leads, so that the signed-in page really goes away.
           { path: '/sign-in', element: <p>Sign in</p>, public: true },
         ],
@@ -112,6 +116,7 @@ export function setUp(handlers: Handlers = {}) {
   return {
     user,
     fetch,
+    router,
     invalidated: () => queryClient.getQueryState(listKey)?.isInvalidated === true,
     sent: (method: string) => fetch.calls.filter((call) => call.method === method),
     /** Focuses the page's button, as a person would before the dialog is asked for. */

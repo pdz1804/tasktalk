@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import { useMatch, useNavigate } from 'react-router'
 import { createProjectInputSchema } from '../../../shared/projects.ts'
 import type { Project } from '../../../shared/projects.ts'
 import { ErrorState } from '../../components/empty-state.tsx'
@@ -94,6 +95,8 @@ function ExistingProject({ request }: { request: ExistingRequest }) {
   const saved = useSaved(request)
   const gone = useGone(request)
   const submit = useSubmit()
+  const navigate = useNavigate()
+  const shown = useMatch('/projects/:projectId')?.params.projectId
   const project = projects.data?.find((item) => item.id === request.projectId)
   const missing = !project && projects.isSuccess && !projects.isFetching
   const close = () => closeRequest(request)
@@ -117,6 +120,9 @@ function ExistingProject({ request }: { request: ExistingRequest }) {
             if (isNotFound(error)) return gone('Project')
             throw error
           }
+          // The page of a deleted project has nothing to show. Leaving first also means the
+          // refresh does not ask for that project's tasks.
+          if (shown === project.id) await navigate('/inbox', { replace: true })
           saved()
         }}
       />

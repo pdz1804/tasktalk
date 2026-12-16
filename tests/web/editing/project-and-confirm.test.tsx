@@ -13,6 +13,7 @@ const create = { kind: 'project', mode: 'create' } as const
 const rename = { kind: 'project', mode: 'rename', projectId: 'home' } as const
 const remove = { kind: 'project', mode: 'delete', projectId: 'home' } as const
 const made = () => Response.json(projects[1], { status: 201 })
+const serverFault = failure(500, 'INTERNAL', 'Broke.')
 const projectGone = failure(404, 'NOT_FOUND', 'That project was not found.')
 
 describe('project dialogs', () => {
@@ -91,6 +92,20 @@ describe('project dialogs', () => {
     await closed()
     expect(t.sent('DELETE')).toHaveLength(1)
     expect(t.invalidated()).toBe(true)
+  })
+
+  it.each([
+    ['the page of the deleted project', '/projects/home', noContent, '/inbox'],
+    ["another project's page", '/projects/work', noContent, '/projects/work'],
+    ['its page when the delete fails', '/projects/home', serverFault, '/projects/home'],
+  ])('leaves the person on the right page from %s', async (_, from, answer, to) => {
+    const t = setUp({ 'DELETE /api/projects/home': answer }, from)
+    await t.open(remove)
+    await t.user.click(await screen.findByRole('button', { name: 'Delete project' }))
+
+    if (answer === noContent) await closed()
+    else await screen.findByRole('alert')
+    await waitFor(() => expect(t.router.state.location.pathname).toBe(to))
   })
 
   it.each([
