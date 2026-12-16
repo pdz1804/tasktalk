@@ -1,16 +1,28 @@
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
-import { Root } from '../../src/web/main.tsx'
+import { screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { expectNoViolations } from '../helpers/axe.ts'
+import { fakeFetch, renderApp, signedIn, stubMatchMedia } from './foundation/helpers.tsx'
+import { render } from '@testing-library/react'
+
+beforeEach(() => {
+  stubMatchMedia()
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 describe('web smoke render', () => {
-  it('renders the page with a heading', () => {
-    render(<Root />)
-    expect(screen.getByRole('heading', { name: 'TaskTalk' })).toBeInTheDocument()
+  it('renders the shell with an empty state when no feature is installed', async () => {
+    renderApp({ fetch: fakeFetch({ 'GET /api/me': signedIn() }) })
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Nothing here yet' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('main')).toBeInTheDocument()
   })
 
   it('has no accessibility violations axe can find', async () => {
-    const { container } = render(<Root />)
+    const { container } = renderApp({ fetch: fakeFetch({ 'GET /api/me': signedIn() }) })
+    await screen.findByRole('heading', { name: 'Nothing here yet' })
     await expectNoViolations(container)
   })
 

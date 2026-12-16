@@ -1,0 +1,227 @@
+import { ListChecks, Menu, MessageSquare, X } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { ReactNode, RefObject } from 'react'
+import { Outlet } from 'react-router'
+import { useMediaQuery } from '../../lib/use-media-query.ts'
+import { cn } from '../../lib/cn.ts'
+import { useRegistry } from '../../registry.ts'
+import { Button } from '../ui/button.tsx'
+import { AccountMenu } from './account-menu.tsx'
+
+/**
+ * While `open`: moves focus into the panel once it can take it, closes on Escape and, when the
+ * panel closes, gives focus back to whatever opened it. The panel is hidden with `visibility` while
+ * closed (out of the tab order, still mounted so a chat keeps its conversation), so focusing is
+ * retried for a few frames in case the browser has not made it visible yet.
+ */
+function useSlideOver(open: boolean, onClose: () => void, panel: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    if (!open) return
+    const opener = document.activeElement
+    let frame = 0
+    const focusPanel = (attempt: number) => {
+      panel.current?.focus()
+      if (document.activeElement !== panel.current && attempt < 10) {
+        frame = requestAnimationFrame(() => focusPanel(attempt + 1))
+      }
+    }
+    focusPanel(0)
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => {
+      cancelAnimationFrame(frame)
+      document.removeEventListener('keydown', onKey)
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus()
+    }
+  }, [open, onClose, panel])
+}
+
+function Slot({ children, empty }: { children: ReactNode; empty?: string }) {
+  return children ?? (empty ? <p className="p-4 text-fg-muted">{empty}</p> : null)
+}
+
+/**
+ * The page around every signed-in screen. Three panes from 1024 px; from 768 px the chat slides
+ * over; below that one pane at a time, a bottom bar for Tasks and Chat and a menu for the sidebar.
+ * Each region is mounted once and moved with CSS, so a chat is never torn down by a resize.
+ */
+export function AppShell() {
+  const { sidebar, chatPanel, overlays } = useRegistry()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [chatOpen, setChatOpen] = useState(false)
+  const menuPanel = useRef<HTMLElement>(null)
+  const chatRef = useRef<HTMLElement>(null)
+  const ChatPanel = chatPanel
+
+  // A panel only slides over the page below the width where it has a pane of its own. Everything
+  // behind an open panel is inert, so Tab cannot leave it and a click on it does nothing.
+  const wide = useMediaQuery('(min-width: 48rem)')
+  const desktop = useMediaQuery('(min-width: 64rem)')
+  const menuCovers = menuOpen && !wide
+  const chatCovers = chatOpen && !desktop
+  const inertMain = menuCovers || chatCovers
+  const inertSidebar = chatOpen && wide && !desktop
+  const inertChat = menuCovers
+
+  const closeMenu = useCallback(() => setMenuOpen(false), [])
+  const closeChat = useCallback(() => setChatOpen(false), [])
+  useSlideOver(menuOpen, closeMenu, menuPanel)
+  useSlideOver(chatOpen, closeChat, chatRef)
+
+  return (
+    <div className="flex h-dvh w-full overflow-hidden">
+      <a
+        inert={inertMain || inertSidebar}
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[70] focus:rounded-md focus:bg-raised focus:px-3 focus:py-2"
+      >
+        Skip to content
+      </a>
+
+      <aside
+        ref={menuPanel}
+        id="sidebar"
+        aria-label="Sidebar"
+        tabIndex={-1}
+        data-open={menuOpen}
+        inert={inertSidebar}
+        className={cn(
+          'flex w-72 max-w-[85vw] shrink-0 flex-col border-r border-line bg-panel transition-[transform,visibility] duration-200 outline-none',
+          'max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:-translate-x-full max-md:invisible max-md:data-[open=true]:visible max-md:data-[open=true]:translate-x-0',
+          'md:w-60',
+        )}
+      >
+        <div className="flex h-12 shrink-0 items-center px-4 text-base font-semibold md:h-14">
+          TaskTalk
+        </div>
+        <nav aria-label="Views" className="min-h-0 flex-1 overflow-y-auto px-2">
+          {sidebar.map((Item, index) => (
+            <Item key={index} />
+          ))}
+        </nav>
+        <div className="shrink-0 border-t border-line p-2">
+          <AccountMenu />
+        </div>
+      </aside>
+
+      {/* Dims the page behind a slide-over: the sidebar below 768 px, the chat from 768 to 1023 px. */}
+      <button
+        type="button"
+        aria-label="Close panel"
+        tabIndex={-1}
+        data-menu={menuOpen}
+        data-chat={chatOpen}
+        onClick={() => {
+          closeMenu()
+          closeChat()
+        }}
+        className={cn(
+          'fixed inset-0 z-30 hidden bg-black/40',
+          'max-md:data-[menu=true]:block md:max-lg:data-[chat=true]:block',
+        )}
+      />
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header
+          inert={inertMain}
+          className="flex h-12 shrink-0 items-center gap-1 border-b border-line px-2 lg:hidden"
+        >
+          <Button
+            variant="ghost"
+            size="icon"
+            className="md:hidden"
+            aria-label="Menu"
+            aria-controls="sidebar"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            <Menu className="size-5" aria-hidden />
+          </Button>
+          <span className="font-semibold md:hidden">TaskTalk</span>
+          <Button
+            variant="ghost"
+            className="ml-auto max-md:hidden"
+            aria-controls="chat"
+            aria-expanded={chatOpen}
+            onClick={() => setChatOpen((open) => !open)}
+          >
+            <MessageSquare className="size-4" aria-hidden />
+            Chat
+          </Button>
+        </header>
+        <main
+          id="main"
+          tabIndex={-1}
+          inert={inertMain}
+          className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto outline-none"
+        >
+          <Outlet />
+        </main>
+        <nav
+          aria-label="Panels"
+          inert={menuCovers}
+          className="grid h-14 shrink-0 grid-cols-2 border-t border-line bg-panel md:hidden"
+        >
+          <button
+            type="button"
+            aria-current={chatOpen ? undefined : 'page'}
+            onClick={closeChat}
+            className={cn(
+              'flex flex-col items-center justify-center gap-0.5 text-xs',
+              chatOpen ? 'text-fg-muted' : 'font-semibold text-accent',
+            )}
+          >
+            <ListChecks className="size-5" aria-hidden />
+            Tasks
+          </button>
+          <button
+            type="button"
+            aria-controls="chat"
+            aria-current={chatOpen ? 'page' : undefined}
+            onClick={() => setChatOpen(true)}
+            className={cn(
+              'flex flex-col items-center justify-center gap-0.5 text-xs',
+              chatOpen ? 'font-semibold text-accent' : 'text-fg-muted',
+            )}
+          >
+            <MessageSquare className="size-5" aria-hidden />
+            Chat
+          </button>
+        </nav>
+      </div>
+
+      <aside
+        ref={chatRef}
+        id="chat"
+        aria-label="Chat"
+        tabIndex={-1}
+        data-open={chatOpen}
+        inert={inertChat}
+        className={cn(
+          'flex min-h-0 flex-col bg-panel outline-none transition-[transform,visibility] duration-200',
+          // Phone: fills the page above the bottom bar.
+          'max-lg:invisible max-lg:fixed max-lg:inset-x-0 max-lg:top-0 max-lg:bottom-14 max-lg:z-30 max-lg:data-[open=true]:visible',
+          // Tablet: a 380 px panel from the right edge.
+          'md:max-lg:inset-x-auto md:max-lg:right-0 md:max-lg:bottom-0 md:max-lg:z-40 md:max-lg:w-[380px] md:max-lg:max-w-full md:max-lg:translate-x-full md:max-lg:border-l md:max-lg:border-line md:max-lg:data-[open=true]:translate-x-0',
+          // Desktop: the third pane.
+          'lg:w-[380px] lg:shrink-0 lg:border-l lg:border-line',
+        )}
+      >
+        <div className="hidden h-12 shrink-0 items-center justify-end border-b border-line px-2 md:max-lg:flex">
+          <Button variant="ghost" size="icon" aria-label="Close chat" onClick={closeChat}>
+            <X className="size-5" aria-hidden />
+          </Button>
+        </div>
+        <Slot empty="Chat is not installed in this build.">
+          {ChatPanel ? <ChatPanel /> : undefined}
+        </Slot>
+      </aside>
+
+      {overlays.map((Overlay, index) => (
+        <Overlay key={index} />
+      ))}
+    </div>
+  )
+}
