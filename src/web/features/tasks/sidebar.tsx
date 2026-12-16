@@ -1,6 +1,8 @@
 import { CalendarDays, CalendarRange, Ellipsis, Folder, Inbox, Plus, Tag } from 'lucide-react'
+import { useRef } from 'react'
 import type { ReactNode } from 'react'
 import { NavLink, useMatch, useNavigate } from 'react-router'
+import { useLeaveMenu } from '../../components/shell/app-shell.tsx'
 import { Button } from '../../components/ui/button.tsx'
 import {
   DropdownMenu,
@@ -10,6 +12,7 @@ import {
 } from '../../components/ui/dropdown-menu.tsx'
 import { cn } from '../../lib/cn.ts'
 import { dialogBus } from '../../lib/dialog-bus.ts'
+import type { DialogRequest } from '../../lib/dialog-bus.ts'
 import { useDeleteLabel } from './mutations.ts'
 import { useLabels, useProjects, useTaskCounts } from './queries.ts'
 import { useToday } from './use-today.ts'
@@ -48,15 +51,49 @@ function Entry({ to, icon: Icon, name, count }: EntryProps) {
   )
 }
 
-function RowMenu({ label, children }: { label: string; children: ReactNode }) {
+/** Opens a dialog from the sidebar, leaving the phone menu first. */
+function useOpenDialog(): (request: DialogRequest) => void {
+  const leaveMenu = useLeaveMenu()
+  return (request) => {
+    leaveMenu()
+    dialogBus.open(request)
+  }
+}
+
+interface RowAction {
+  name: string
+  request: DialogRequest
+}
+
+function RowMenu({ label, actions }: { label: string; actions: RowAction[] }) {
+  const openDialog = useOpenDialog()
+  const trigger = useRef<HTMLButtonElement>(null)
+  const chosen = useRef<DialogRequest | null>(null)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label={label}>
+        <Button ref={trigger} variant="ghost" size="icon" aria-label={label}>
           <Ellipsis className="size-4" aria-hidden />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">{children}</DropdownMenuContent>
+      <DropdownMenuContent
+        align="start"
+        // The dialog waits for the menu to be gone, or the menu would take focus back from it.
+        onCloseAutoFocus={(event) => {
+          const request = chosen.current
+          if (!request) return
+          chosen.current = null
+          event.preventDefault()
+          trigger.current?.focus()
+          openDialog(request)
+        }}
+      >
+        {actions.map(({ name, request }) => (
+          <DropdownMenuItem key={name} onSelect={() => (chosen.current = request)}>
+            {name}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
     </DropdownMenu>
   )
 }
@@ -75,30 +112,30 @@ export function TaskSidebar() {
   const projects = useProjects()
   const labels = useLabels()
   const deleteLabel = useDeleteLabel()
+  const openDialog = useOpenDialog()
   const navigate = useNavigate()
   const openProject = useMatch('/projects/:projectId')?.params.projectId
   const openLabel = useMatch('/labels/:labelId')?.params.labelId
   const failed = [counts, projects, labels].filter((query) => query.isError)
 
-  const confirmLabelDelete = (id: string, name: string) =>
-    dialogBus.open({
-      kind: 'confirm',
-      title: `Delete the label "${name}"?`,
-      description: 'It is removed from its tasks. No task is deleted.',
-      confirmLabel: 'Delete label',
-      destructive: true,
-      onConfirm: async () => {
-        await deleteLabel(id)
-        if (openLabel === id) void navigate(viewPaths.inbox)
-      },
-    })
+  const labelDelete = (id: string, name: string): DialogRequest => ({
+    kind: 'confirm',
+    title: `Delete the label "${name}"?`,
+    description: 'It is removed from its tasks. No task is deleted.',
+    confirmLabel: 'Delete label',
+    destructive: true,
+    onConfirm: async () => {
+      await deleteLabel(id)
+      if (openLabel === id) void navigate(viewPaths.inbox)
+    },
+  })
 
   return (
     <div className="flex flex-col pb-2">
       <Button
         className="mb-2 justify-start"
         onClick={() =>
-          dialogBus.open({
+          openDialog({
             kind: 'task',
             mode: 'create',
             ...(openProject ? { projectId: openProject } : {}),
@@ -137,29 +174,26 @@ export function TaskSidebar() {
                 name={project.name}
                 count={project.openCount}
               />
-              <RowMenu label={`Actions for project ${project.name}`}>
-                <DropdownMenuItem
-                  onSelect={() =>
-                    dialogBus.open({ kind: 'project', mode: 'rename', projectId: project.id })
-                  }
-                >
-                  Rename
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onSelect={() =>
-                    dialogBus.open({ kind: 'project', mode: 'delete', projectId: project.id })
-                  }
-                >
-                  Delete
-                </DropdownMenuItem>
-              </RowMenu>
+              <RowMenu
+                label={`Actions for project ${project.name}`}
+                actions={[
+                  {
+                    name: 'Rename',
+                    request: { kind: 'project', mode: 'rename', projectId: project.id },
+                  },
+                  {
+                    name: 'Delete',
+                    request: { kind: 'project', mode: 'delete', projectId: project.id },
+                  },
+                ]}
+              />
             </li>
           ))}
       </ul>
       <Button
         variant="ghost"
         className="justify-start"
-        onClick={() => dialogBus.open({ kind: 'project', mode: 'create' })}
+        onClick={() => openDialog({ kind: 'project', mode: 'create' })}
       >
         <Plus className="size-4" aria-hidden />
         New project
@@ -177,11 +211,10 @@ export function TaskSidebar() {
                   name={label.name}
                   count={label.openCount}
                 />
-                <RowMenu label={`Actions for label ${label.name}`}>
-                  <DropdownMenuItem onSelect={() => confirmLabelDelete(label.id, label.name)}>
-                    Delete
-                  </DropdownMenuItem>
-                </RowMenu>
+                <RowMenu
+                  label={`Actions for label ${label.name}`}
+                  actions={[{ name: 'Delete', request: labelDelete(label.id, label.name) }]}
+                />
               </li>
             ))}
           </ul>

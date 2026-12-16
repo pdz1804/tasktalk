@@ -41,6 +41,8 @@ export function InlineField({
   const input = useRef<HTMLInputElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   const busy = useRef(false)
+  // What the input started from. The stored value can change while it is open.
+  const opened = useRef(value)
   const giveFocusBack = useRef(false)
   const errorId = useId()
   const editing = draft !== null
@@ -63,7 +65,7 @@ export function InlineField({
     // A date typed only in part reads as empty, which must not clear the stored date.
     const problem = input.current?.validity.badInput ? 'Enter a complete date.' : check(draft)
     if (problem) return setError(problem)
-    if (draft !== value) {
+    if (draft !== opened.current) {
       busy.current = true
       setSaving(true)
       const refused = await save(draft)
@@ -81,7 +83,10 @@ export function InlineField({
         ref={button}
         type="button"
         aria-label={buttonLabel}
-        onClick={() => setDraft(value)}
+        onClick={() => {
+          opened.current = value
+          setDraft(value)
+        }}
         className={cn(
           'min-h-10 min-w-10 rounded-sm px-1 text-left hover:bg-hover md:min-h-8',
           className,

@@ -212,7 +212,9 @@ describe('sidebar', () => {
       dialogBus.close()
       await user.click(await sidebar().findByRole('button', { name: 'Actions for project Home' }))
       await user.click(await screen.findByRole('menuitem', { name: item }))
-      expect(dialogBus.get()).toEqual({ kind: 'project', mode, projectId: 'p1' })
+      await waitFor(() =>
+        expect(dialogBus.get()).toEqual({ kind: 'project', mode, projectId: 'p1' }),
+      )
     }
     expect(sidebar().queryByRole('button', { name: 'Actions for project Inbox' })).toBeNull()
   })
@@ -225,6 +227,7 @@ describe('sidebar', () => {
     const { router } = await renderTasks(fetch, '/labels/l1')
     await user.click(await sidebar().findByRole('button', { name: 'Actions for label errand' }))
     await user.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+    await waitFor(() => expect(dialogBus.get()).not.toBeNull())
     const request = dialogBus.get()
     expect(request).toMatchObject({ kind: 'confirm', destructive: true })
     expect(fetch.calls.some((call) => call.method === 'DELETE')).toBe(false)
@@ -243,6 +246,7 @@ describe('sidebar', () => {
     await renderTasks(fetch)
     await user.click(await sidebar().findByRole('button', { name: 'Actions for label errand' }))
     await user.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+    await waitFor(() => expect(dialogBus.get()).not.toBeNull())
     const request = dialogBus.get()
     if (request?.kind !== 'confirm') throw new Error('no confirmation was asked for')
     await expect(request.onConfirm()).rejects.toMatchObject({ message: 'Something broke.' })

@@ -37,6 +37,7 @@ export function TaskRow({ task, today, showProject }: TaskRowProps) {
   return (
     <li
       ref={row}
+      data-task={task.id}
       data-highlighted={highlighted || undefined}
       className={cn(
         'flex items-start gap-3 rounded-md border-b border-line px-2 py-1.5 transition-colors',
@@ -47,40 +48,49 @@ export function TaskRow({ task, today, showProject }: TaskRowProps) {
         <Checkbox
           aria-label={`${done ? 'Reopen' : 'Complete'} ${task.title}`}
           checked={done}
-          disabled={quick.isPending}
-          onCheckedChange={(checked) => quick.mutate({ kind: 'status', done: checked === true })}
+          data-control="done"
+          // Not `disabled`, which would drop the focus to the page while the save is on its way.
+          aria-disabled={quick.isPending || undefined}
+          className="aria-disabled:opacity-50"
+          onCheckedChange={(checked) => {
+            if (!quick.isPending) quick.mutate({ kind: 'status', done: checked === true })
+          }}
         />
       </span>
 
       <div className="min-w-0 flex-1">
-        <InlineField
-          type="text"
-          value={task.title}
-          label={`Title of ${task.title}`}
-          buttonLabel={`Edit title: ${task.title}`}
-          maxLength={limits.taskTitle.max}
-          className={cn('w-full break-words', done && 'text-fg-muted line-through')}
-          check={(draft) => taskTitleSchema.safeParse(draft).error?.issues[0]?.message}
-          save={(draft) => save({ title: draft.trim() })}
-        >
-          {task.title}
-        </InlineField>
+        <div data-control="title">
+          <InlineField
+            type="text"
+            value={task.title}
+            label={`Title of ${task.title}`}
+            buttonLabel={`Edit title: ${task.title}`}
+            maxLength={limits.taskTitle.max}
+            className={cn('w-full break-words', done && 'text-fg-muted line-through')}
+            check={(draft) => taskTitleSchema.safeParse(draft).error?.issues[0]?.message}
+            save={(draft) => save({ title: draft.trim() })}
+          >
+            {task.title}
+          </InlineField>
+        </div>
 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <InlineField
-            type="date"
-            value={task.dueDate ?? ''}
-            label={`Due date of ${task.title}`}
-            buttonLabel={`Due date of ${task.title}: ${due}`}
-            className={cn('tabular text-xs', overdue ? 'text-danger' : 'text-fg-muted')}
-            check={(draft) =>
-              draft === '' ? undefined : dateSchema.safeParse(draft).error?.issues[0]?.message
-            }
-            save={(draft) => save({ dueDate: draft || null })}
-          >
-            {due}
-          </InlineField>
-          <span className="flex items-center gap-1">
+          <span data-control="due" className="flex min-w-0">
+            <InlineField
+              type="date"
+              value={task.dueDate ?? ''}
+              label={`Due date of ${task.title}`}
+              buttonLabel={`Due date of ${task.title}: ${due}`}
+              className={cn('tabular text-xs', overdue ? 'text-danger' : 'text-fg-muted')}
+              check={(draft) =>
+                draft === '' ? undefined : dateSchema.safeParse(draft).error?.issues[0]?.message
+              }
+              save={(draft) => save({ dueDate: draft || null })}
+            >
+              {due}
+            </InlineField>
+          </span>
+          <span data-control="priority" className="flex items-center gap-1">
             <span
               aria-hidden
               className={cn('size-2 shrink-0 rounded-full', priorityDots[task.priority])}
@@ -90,10 +100,11 @@ export function TaskRow({ task, today, showProject }: TaskRowProps) {
               className="w-28 text-xs"
               options={priorityOptions}
               value={task.priority}
-              disabled={quick.isPending}
-              onValueChange={(value) =>
-                quick.mutate({ kind: 'priority', priority: value as Priority })
-              }
+              onValueChange={(value) => {
+                if (!quick.isPending) {
+                  quick.mutate({ kind: 'priority', priority: value as Priority })
+                }
+              }}
             />
           </span>
           {showProject && <span className="text-xs text-fg-muted">{task.projectName}</span>}
@@ -108,6 +119,7 @@ export function TaskRow({ task, today, showProject }: TaskRowProps) {
       <Button
         variant="ghost"
         size="icon"
+        data-control="edit"
         aria-label={`Edit details of ${task.title}`}
         onClick={() => dialogBus.open({ kind: 'task', mode: 'edit', taskId: task.id })}
       >

@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import type { ListTasksQuery } from '../../../shared/tasks.ts'
 import { EmptyState, ErrorState } from '../../components/empty-state.tsx'
@@ -13,6 +13,7 @@ import type { Filters } from './filters.ts'
 import { groupTasks } from './grouping.ts'
 import { useLabels, useProjects, useTaskList } from './queries.ts'
 import { TaskRow } from './task-row.tsx'
+import { useKeepFocus } from './use-keep-focus.ts'
 import { useToday } from './use-today.ts'
 import { viewPaths } from './views.ts'
 import type { ViewSpec } from './views.ts'
@@ -76,6 +77,8 @@ function Missing({ what }: { what: 'Project' | 'Label' }) {
 /** One view: its heading, the filters and the grouped rows. Mounted anew for every view. */
 export function TaskPage({ spec }: { spec: ViewSpec }) {
   const today = useToday()
+  const heading = useRef<HTMLHeadingElement>(null)
+  const keepFocus = useKeepFocus(heading)
   const [filters, setFilters] = useState<Filters>(noFilters)
   const search = useSettled(filters.q.trim())
   const projects = useProjects()
@@ -126,7 +129,9 @@ export function TaskPage({ spec }: { spec: ViewSpec }) {
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 p-3 md:p-5">
       <div className="flex items-center justify-between gap-2">
-        <h1 className="min-w-0 text-xl font-semibold break-words">{title}</h1>
+        <h1 ref={heading} tabIndex={-1} className="min-w-0 text-xl font-semibold break-words">
+          {title}
+        </h1>
         <Button variant="primary" onClick={() => addTask(spec)}>
           <Plus className="size-4" aria-hidden />
           Add task
@@ -139,39 +144,44 @@ export function TaskPage({ spec }: { spec: ViewSpec }) {
           : ''}
       </p>
 
-      {failure && (
-        <ErrorState title="Could not load tasks" description={failure.message} onRetry={retry} />
-      )}
-      {!tasks ? (
-        !failure && <ListSkeleton />
-      ) : tasks.length === 0 ? (
-        filtering ? (
-          <EmptyState title="No tasks match" description="Try other words or clear the filters." />
+      <div {...keepFocus} className="flex flex-col gap-3">
+        {failure && (
+          <ErrorState title="Could not load tasks" description={failure.message} onRetry={retry} />
+        )}
+        {!tasks ? (
+          !failure && <ListSkeleton />
+        ) : tasks.length === 0 ? (
+          filtering ? (
+            <EmptyState
+              title="No tasks match"
+              description="Try other words or clear the filters."
+            />
+          ) : (
+            <EmptyState
+              {...emptyViews[spec.view]}
+              action={<Button onClick={() => addTask(spec)}>Add task</Button>}
+            />
+          )
         ) : (
-          <EmptyState
-            {...emptyViews[spec.view]}
-            action={<Button onClick={() => addTask(spec)}>Add task</Button>}
-          />
-        )
-      ) : (
-        groupTasks(tasks, spec.view, today).map((group) => (
-          <section key={group.key} aria-labelledby={`group-${group.key}`}>
-            <h2 id={`group-${group.key}`} className="px-2 pt-2 pb-1 font-semibold text-fg-muted">
-              {group.title}
-            </h2>
-            <ul>
-              {group.tasks.map((task) => (
-                <TaskRow
-                  key={task.id}
-                  task={task}
-                  today={today}
-                  showProject={spec.view !== 'inbox' && spec.view !== 'project'}
-                />
-              ))}
-            </ul>
-          </section>
-        ))
-      )}
+          groupTasks(tasks, spec.view, today).map((group) => (
+            <section key={group.key} aria-labelledby={`group-${group.key}`}>
+              <h2 id={`group-${group.key}`} className="px-2 pt-2 pb-1 font-semibold text-fg-muted">
+                {group.title}
+              </h2>
+              <ul>
+                {group.tasks.map((task) => (
+                  <TaskRow
+                    key={task.id}
+                    task={task}
+                    today={today}
+                    showProject={spec.view !== 'inbox' && spec.view !== 'project'}
+                  />
+                ))}
+              </ul>
+            </section>
+          ))
+        )}
+      </div>
     </div>
   )
 }

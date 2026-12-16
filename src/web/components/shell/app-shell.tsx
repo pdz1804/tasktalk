@@ -1,6 +1,7 @@
 import { ListChecks, Menu, MessageSquare, X } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
+import { flushSync } from 'react-dom'
 import { Outlet, useLocation } from 'react-router'
 import { useMediaQuery } from '../../lib/use-media-query.ts'
 import { cn } from '../../lib/cn.ts'
@@ -38,6 +39,16 @@ function useSlideOver(open: boolean, onClose: () => void, panel: RefObject<HTMLE
   }, [open, onClose, panel])
 }
 
+const LeaveMenu = createContext<() => void>(() => {})
+
+/**
+ * Closes the phone menu at once and puts focus back on its button. The sidebar calls it before it
+ * opens a dialog, so the dialog returns focus to something still on the page.
+ */
+export function useLeaveMenu(): () => void {
+  return useContext(LeaveMenu)
+}
+
 function Slot({ children, empty }: { children: ReactNode; empty?: string }) {
   return children ?? (empty ? <p className="p-4 text-fg-muted">{empty}</p> : null)
 }
@@ -57,10 +68,11 @@ export function AppShell() {
 
   // Going somewhere else puts the slide-overs away, or they would stay over the page just asked for.
   // Adjusted during the render, so the new page is never painted behind an open panel.
-  const { pathname } = useLocation()
-  const [shownPath, setShownPath] = useState(pathname)
-  if (pathname !== shownPath) {
-    setShownPath(pathname)
+  // The key changes on every navigation, to the page already shown too.
+  const { key } = useLocation()
+  const [shownKey, setShownKey] = useState(key)
+  if (key !== shownKey) {
+    setShownKey(key)
     setMenuOpen(false)
     setChatOpen(false)
   }
@@ -79,6 +91,7 @@ export function AppShell() {
   const closeChat = useCallback(() => setChatOpen(false), [])
   useSlideOver(menuOpen, closeMenu, menuPanel)
   useSlideOver(chatOpen, closeChat, chatRef)
+  const leaveMenu = useCallback(() => flushSync(closeMenu), [closeMenu])
 
   return (
     <div className="flex h-dvh w-full overflow-hidden">
@@ -107,9 +120,11 @@ export function AppShell() {
           TaskTalk
         </div>
         <nav aria-label="Views" className="min-h-0 flex-1 overflow-y-auto px-2">
-          {sidebar.map((Item, index) => (
-            <Item key={index} />
-          ))}
+          <LeaveMenu value={leaveMenu}>
+            {sidebar.map((Item, index) => (
+              <Item key={index} />
+            ))}
+          </LeaveMenu>
         </nav>
         <div className="shrink-0 border-t border-line p-2">
           <AccountMenu />

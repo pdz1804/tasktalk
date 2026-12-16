@@ -56,7 +56,8 @@ export function useQuickChange(task: Task) {
       if (isNotFound(error)) reportNotFound(client)
       else toast({ title: 'Could not save', description: messageOf(error), variant: 'error' })
     },
-    onSuccess: () => invalidateAll(client),
+    // After a refusal too: the reads cancelled above are not started again by themselves.
+    onSettled: () => invalidateAll(client),
   })
 }
 
