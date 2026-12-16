@@ -25,11 +25,11 @@ export function FormField({ label, hint, error, ...props }: FormFieldProps) {
         aria-describedby={describedBy || undefined}
         {...props}
       />
-      {error && (
-        <p id={errorId} className="text-danger">
-          {error}
-        </p>
-      )}
+      {/* Always on the page, so a screen reader announces the message when it appears. The empty
+          paragraph takes its own gap back. */}
+      <p id={errorId} aria-live="polite" className="text-danger empty:-mt-1.5">
+        {error}
+      </p>
       {hint && (
         <p id={hintId} className="text-fg-muted">
           {hint}

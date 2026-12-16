@@ -244,3 +244,30 @@ describe('sign-in', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/sign-in'))
   })
 })
+
+describe.each(['/sign-up/', '/Sign-Up'])('sign-up opened as %s without a session', (path) => {
+  it('stays on the sign-up screen', async () => {
+    const { router, fetch } = await open(path)
+    // The lost session is reported while /me is answered, before the form is shown.
+    expect(fetch.calls.map((call) => call.path)).toContain('/api/me')
+    expect(router.state.location.pathname).toBe(path)
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Create your account' }),
+    ).toBeInTheDocument()
+  })
+})
+
+describe('a field error', () => {
+  it('is announced even when the cursor is already in the field', async () => {
+    const { user } = await open('/sign-up')
+    // A screen reader only announces changes to a region that was there before them.
+    const region = passwordBox().parentElement?.querySelector('[aria-live="polite"]')
+    expect(region).toBeInTheDocument()
+    expect(region).toBeEmptyDOMElement()
+
+    await fill(user, 'sam@example.com', 'short{Enter}')
+
+    expect(passwordBox()).toHaveFocus()
+    expect(region).toHaveTextContent('Use at least 8 characters.')
+  })
+})
