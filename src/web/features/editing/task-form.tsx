@@ -16,7 +16,7 @@ import { schemaErrors, serverErrors } from './form-errors.ts'
 import type { FormErrors } from './form-errors.ts'
 import { LabelField } from './label-field.tsx'
 import { addLabel, sameName } from './labels.ts'
-import { useSubmit } from './use-submit.ts'
+import type { Submit } from './use-submit.ts'
 
 type TaskRequest = Extract<DialogRequest, { kind: 'task' }>
 
@@ -62,12 +62,19 @@ async function taskStillExists(id: string): Promise<boolean> {
   }
 }
 
-export function TaskForm({ request, task }: { request: TaskRequest; task?: Task }) {
+export function TaskForm({
+  request,
+  submit: { pending, run },
+  task,
+}: {
+  request: TaskRequest
+  submit: Submit
+  task?: Task
+}) {
   const projects = useProjects()
   const labelList = useLabels()
   const saved = useSaved(request)
   const gone = useGone(request)
-  const { pending, run } = useSubmit()
 
   // What the form started from. A refetch while the dialog is open must not move it.
   const [initial] = useState(task)
@@ -95,7 +102,7 @@ export function TaskForm({ request, task }: { request: TaskRequest; task?: Task 
     if (name === draft) setDraft('')
   }
 
-  function submit(event: FormEvent) {
+  function save(event: FormEvent) {
     event.preventDefault()
     // A name typed but not yet added is meant to be on the task.
     const withDraft = addLabel(labels, draft, existingLabels)
@@ -174,113 +181,119 @@ export function TaskForm({ request, task }: { request: TaskRequest; task?: Task 
   }
 
   return (
-    <form noValidate onSubmit={submit} className="flex flex-col gap-3">
-      <Field label="Title" error={errors.title}>
-        {(control) => (
-          <Input
-            {...control}
-            value={title}
-            autoComplete="off"
-            onChange={(event) => setTitle(event.target.value)}
-          />
-        )}
-      </Field>
-      <Field label="Notes" error={errors.notes}>
-        {(control) => (
-          <textarea
-            {...control}
-            rows={3}
-            value={notes}
-            className={cn(controlStyles, 'py-2')}
-            onChange={(event) => setNotes(event.target.value)}
-          />
-        )}
-      </Field>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Due date" error={errors.dueDate}>
+    <form noValidate onSubmit={save}>
+      <fieldset disabled={pending} className="flex min-w-0 flex-col gap-3">
+        <Field label="Title" error={errors.title}>
           {(control) => (
-            <div className="flex gap-1">
-              <Input
-                {...control}
-                ref={date}
-                type="date"
-                className="min-w-0 flex-1"
-                defaultValue={initial?.dueDate ?? ''}
-              />
-              <Button
-                variant="ghost"
-                aria-label="Clear due date"
-                onClick={() => {
-                  if (date.current) date.current.value = ''
-                }}
-              >
-                Clear
-              </Button>
-            </div>
-          )}
-        </Field>
-        <Field label="Priority" error={errors.priority}>
-          {({ id }) => (
-            <Select
-              id={id}
-              options={priorityOptions}
-              value={priority}
-              onValueChange={(value) => setPriority(value as Priority)}
+            <Input
+              {...control}
+              value={title}
+              autoComplete="off"
+              // The dialog opened on a loading task, so its first field did not get focus.
+              autoFocus={initial !== undefined}
+              onChange={(event) => setTitle(event.target.value)}
             />
           )}
         </Field>
-      </div>
-      <Field label="Project" error={errors.projectId}>
-        {({ id }) => (
-          <Select
-            id={id}
-            options={(projects.data ?? []).map((item) => ({ value: item.id, label: item.name }))}
-            value={projectId ?? inboxId ?? ''}
-            disabled={!projects.data}
-            onValueChange={setProjectId}
+        <Field label="Notes" error={errors.notes}>
+          {(control) => (
+            <textarea
+              {...control}
+              rows={3}
+              value={notes}
+              className={cn(controlStyles, 'py-2')}
+              onChange={(event) => setNotes(event.target.value)}
+            />
+          )}
+        </Field>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Due date" error={errors.dueDate}>
+            {(control) => (
+              <div className="flex gap-1">
+                <Input
+                  {...control}
+                  ref={date}
+                  type="date"
+                  className="min-w-0 flex-1"
+                  defaultValue={initial?.dueDate ?? ''}
+                />
+                <Button
+                  variant="ghost"
+                  aria-label="Clear due date"
+                  onClick={() => {
+                    if (date.current) date.current.value = ''
+                  }}
+                >
+                  Clear
+                </Button>
+              </div>
+            )}
+          </Field>
+          <Field label="Priority" error={errors.priority}>
+            {(control) => (
+              <Select
+                {...control}
+                options={priorityOptions}
+                value={priority}
+                onValueChange={(value) => setPriority(value as Priority)}
+              />
+            )}
+          </Field>
+        </div>
+        <Field label="Project" error={errors.projectId}>
+          {(control) => (
+            <Select
+              {...control}
+              // The shared list does not cut off a long name by itself.
+              className="[&>span:first-child]:min-w-0 [&>span:first-child]:truncate"
+              options={(projects.data ?? []).map((item) => ({ value: item.id, label: item.name }))}
+              value={projectId ?? inboxId ?? ''}
+              disabled={!projects.data}
+              onValueChange={setProjectId}
+            />
+          )}
+        </Field>
+        {projects.isError && !projects.data && (
+          <div role="alert" className="flex items-center gap-2">
+            <p className="text-danger">Could not load your projects.</p>
+            <Button onClick={() => void projects.refetch()}>Try again</Button>
+          </div>
+        )}
+        <LabelField
+          chosen={labels}
+          existing={existingLabels}
+          draft={draft}
+          error={errors.labels}
+          onDraftChange={setDraft}
+          onAdd={add}
+          onRemove={(name) => setLabels(labels.filter((other) => other !== name))}
+        />
+        <FormError message={errors.form} />
+        <div className="flex gap-2">
+          {initial && (
+            <Button className="text-danger" onClick={() => setDeleting(true)}>
+              Delete
+            </Button>
+          )}
+          <Button className="ml-auto" onClick={() => closeRequest(request)}>
+            Cancel
+          </Button>
+          <Button type="submit" variant="primary">
+            {initial ? 'Save' : 'Add task'}
+          </Button>
+        </div>
+        {initial && deleting && (
+          <ConfirmDialog
+            nested
+            title={`Delete "${initial.title}"?`}
+            description="This cannot be undone."
+            confirmLabel="Delete task"
+            destructive
+            onCancel={() => setDeleting(false)}
+            onConfirm={() => remove(initial.id)}
           />
         )}
-      </Field>
-      {projects.isError && !projects.data && (
-        <div role="alert" className="flex items-center gap-2">
-          <p className="text-danger">Could not load your projects.</p>
-          <Button onClick={() => void projects.refetch()}>Try again</Button>
-        </div>
-      )}
-      <LabelField
-        chosen={labels}
-        existing={existingLabels}
-        draft={draft}
-        error={errors.labels}
-        onDraftChange={setDraft}
-        onAdd={add}
-        onRemove={(name) => setLabels(labels.filter((other) => other !== name))}
-      />
-      <FormError message={errors.form} />
-      <div className="flex gap-2">
-        {initial && (
-          <Button className="text-danger" onClick={() => setDeleting(true)}>
-            Delete
-          </Button>
-        )}
-        <Button className="ml-auto" onClick={() => closeRequest(request)}>
-          Cancel
-        </Button>
-        <Button type="submit" variant="primary" disabled={pending}>
-          {initial ? 'Save' : 'Add task'}
-        </Button>
-      </div>
-      {initial && deleting && (
-        <ConfirmDialog
-          nested
-          title={`Delete "${initial.title}"?`}
-          description="This cannot be undone."
-          confirmLabel="Delete task"
-          destructive
-          onCancel={() => setDeleting(false)}
-          onConfirm={() => remove(initial.id)}
-        />
-      )}
+      </fieldset>
     </form>
   )
 }

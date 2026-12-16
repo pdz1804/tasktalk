@@ -19,6 +19,8 @@ export interface SelectProps {
   name?: string
   'aria-label'?: string
   'aria-labelledby'?: string
+  'aria-describedby'?: string | undefined
+  'aria-invalid'?: boolean
   className?: string
 }
 
@@ -31,6 +33,8 @@ export function Select({
   disabled,
   'aria-label': ariaLabel,
   'aria-labelledby': ariaLabelledBy,
+  'aria-describedby': ariaDescribedBy,
+  'aria-invalid': ariaInvalid,
   ...root
 }: SelectProps) {
   return (
@@ -39,6 +43,8 @@ export function Select({
         id={id}
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
+        aria-describedby={ariaDescribedBy}
+        aria-invalid={ariaInvalid}
         className={cn(
           controlStyles,
           'inline-flex h-10 min-w-0 items-center justify-between gap-2 text-left whitespace-nowrap md:h-8',

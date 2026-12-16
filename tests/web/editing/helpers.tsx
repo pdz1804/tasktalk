@@ -66,6 +66,16 @@ export const noContent = () => new Response(null, { status: 204 })
 
 export const gone = failure(404, 'NOT_FOUND', 'That task was not found.')
 
+/** An answer the test gives when it chooses, to look at the dialog while the request is out. */
+export function held() {
+  let resolve: (response: Response) => void = () => {}
+  const promise = new Promise<Response>((done) => (resolve = done))
+  return {
+    handler: () => promise as unknown as Response,
+    answer: (response: Response) => resolve(response),
+  }
+}
+
 /**
  * The app with only the editing feature, a signed-in person and a button to open dialogs from.
  * `invalidated` tells whether the lists were told to ask again.
@@ -88,7 +98,11 @@ export function setUp(handlers: Handlers = {}) {
     features: {
       './features/editing/index.ts': editing,
       './features/page/index.ts': {
-        routes: [{ path: '/', element: <button type="button">Opener</button> }],
+        routes: [
+          { path: '/', element: <button type="button">Opener</button> },
+          // Where a lost session leads, so that the signed-in page really goes away.
+          { path: '/sign-in', element: <p>Sign in</p>, public: true },
+        ],
         sidebar: () => <button type="button">From the sidebar</button>,
       },
     },

@@ -49,7 +49,7 @@ export function ConfirmDialog({
     })
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onCancel()}>
+    <Dialog open onOpenChange={(open) => !open && !pending && onCancel()}>
       <DialogContent
         title={title}
         className="break-words"
@@ -64,7 +64,9 @@ export function ConfirmDialog({
       >
         <FormError message={error} />
         <div className="mt-3 flex justify-end gap-2">
-          <Button onClick={onCancel}>Cancel</Button>
+          <Button disabled={pending} onClick={onCancel}>
+            Cancel
+          </Button>
           <Button
             variant={destructive ? 'danger' : 'primary'}
             disabled={pending}

@@ -36,7 +36,7 @@ export function LabelField({
           {chosen.length > 0 && (
             <ul aria-label="Labels on this task" className="flex flex-wrap gap-1">
               {chosen.map((name) => (
-                <li key={name}>
+                <li key={name} className="max-w-full min-w-0">
                   <Button
                     aria-label={`Remove label ${name}`}
                     className="max-w-full"
@@ -74,9 +74,10 @@ export function LabelField({
               className="flex max-h-24 flex-wrap gap-1 overflow-y-auto p-1"
             >
               {offered.map((name) => (
-                <li key={name}>
+                <li key={name} className="max-w-full min-w-0">
                   <Button
                     variant="ghost"
+                    className="max-w-full"
                     aria-label={`Add label ${name}`}
                     onClick={() => {
                       onAdd(name)
@@ -84,7 +85,7 @@ export function LabelField({
                     }}
                   >
                     <Plus className="size-3.5" aria-hidden />
-                    {name}
+                    <span className="truncate">{name}</span>
                   </Button>
                 </li>
               ))}

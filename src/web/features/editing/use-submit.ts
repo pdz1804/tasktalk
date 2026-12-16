@@ -1,13 +1,23 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 /** Runs one request at a time: a second press while the first is out does nothing. */
 export function useSubmit() {
   const busy = useRef(false)
   const [pending, setPending] = useState(false)
+  const asker = useRef<Element | null>(null)
+
+  // A control that is switched off while the request is out loses focus: give it back.
+  useEffect(() => {
+    if (pending) return
+    const control = asker.current
+    asker.current = null
+    if (control instanceof HTMLElement && control.isConnected) control.focus()
+  }, [pending])
 
   async function run(task: () => Promise<void>): Promise<void> {
     if (busy.current) return
     busy.current = true
+    asker.current = document.activeElement
     setPending(true)
     try {
       await task()
@@ -19,3 +29,6 @@ export function useSubmit() {
 
   return { pending, run }
 }
+
+/** Held by whoever owns a dialog, which must stay open while its request is out. */
+export type Submit = ReturnType<typeof useSubmit>

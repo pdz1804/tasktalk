@@ -37,6 +37,8 @@ function useEscapeForDialogs(): void {
 /** Renders whatever the dialog bus asks for. */
 export function EditingDialogs() {
   useEscapeForDialogs()
+  // The bus outlives the page: a dialog left open by a lost session must not return with the next.
+  useEffect(() => () => dialogBus.close(), [])
   const request = useDialogRequest()
   if (!request) return null
   switch (request.kind) {

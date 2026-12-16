@@ -16,6 +16,7 @@ import { schemaErrors, serverErrors } from './form-errors.ts'
 import type { FormErrors } from './form-errors.ts'
 import { LoadingFields } from './loading.tsx'
 import { useSubmit } from './use-submit.ts'
+import type { Submit } from './use-submit.ts'
 
 type ProjectRequest = Extract<DialogRequest, { kind: 'project' }>
 type ExistingRequest = Extract<ProjectRequest, { mode: 'rename' | 'delete' }>
@@ -25,19 +26,20 @@ const titles = { create: 'New project', rename: 'Rename project', delete: 'Delet
 function NameForm({
   request,
   project,
+  submit: { pending, run },
 }: {
   request: ProjectRequest
+  submit: Submit
   /** The project being renamed; none when creating one. */
   project?: Project
 }) {
   const saved = useSaved(request)
   const gone = useGone(request)
-  const { pending, run } = useSubmit()
   const [initialName] = useState(project?.name ?? '')
   const [name, setName] = useState(initialName)
   const [errors, setErrors] = useState<FormErrors>({})
 
-  function submit(event: FormEvent) {
+  function save(event: FormEvent) {
     event.preventDefault()
     const parsed = createProjectInputSchema.safeParse({ name })
     if (!parsed.success) return setErrors(schemaErrors(parsed.error, ['name']))
@@ -62,24 +64,26 @@ function NameForm({
   }
 
   return (
-    <form noValidate onSubmit={submit} className="flex flex-col gap-3">
-      <Field label="Name" error={errors.name}>
-        {(control) => (
-          <Input
-            {...control}
-            value={name}
-            autoComplete="off"
-            onChange={(event) => setName(event.target.value)}
-          />
-        )}
-      </Field>
-      <FormError message={errors.form} />
-      <div className="flex justify-end gap-2">
-        <Button onClick={() => closeRequest(request)}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={pending}>
-          {project ? 'Save' : 'Create'}
-        </Button>
-      </div>
+    <form noValidate onSubmit={save}>
+      <fieldset disabled={pending} className="flex min-w-0 flex-col gap-3">
+        <Field label="Name" error={errors.name}>
+          {(control) => (
+            <Input
+              {...control}
+              value={name}
+              autoComplete="off"
+              onChange={(event) => setName(event.target.value)}
+            />
+          )}
+        </Field>
+        <FormError message={errors.form} />
+        <div className="flex justify-end gap-2">
+          <Button onClick={() => closeRequest(request)}>Cancel</Button>
+          <Button type="submit" variant="primary">
+            {project ? 'Save' : 'Create'}
+          </Button>
+        </div>
+      </fieldset>
     </form>
   )
 }
@@ -89,6 +93,7 @@ function ExistingProject({ request }: { request: ExistingRequest }) {
   const projects = useProjects()
   const saved = useSaved(request)
   const gone = useGone(request)
+  const submit = useSubmit()
   const project = projects.data?.find((item) => item.id === request.projectId)
   const missing = !project && projects.isSuccess && !projects.isFetching
   const close = () => closeRequest(request)
@@ -119,7 +124,7 @@ function ExistingProject({ request }: { request: ExistingRequest }) {
   }
 
   return (
-    <Dialog open onOpenChange={(open) => !open && close()}>
+    <Dialog open onOpenChange={(open) => !open && !submit.pending && close()}>
       <DialogContent title={titles[request.mode]}>
         {project?.isInbox ? (
           <>
@@ -129,7 +134,7 @@ function ExistingProject({ request }: { request: ExistingRequest }) {
             </div>
           </>
         ) : project ? (
-          <NameForm request={request} project={project} />
+          <NameForm request={request} project={project} submit={submit} />
         ) : projects.isError ? (
           <ErrorState
             title="Could not load the project"
@@ -144,13 +149,21 @@ function ExistingProject({ request }: { request: ExistingRequest }) {
   )
 }
 
-export function ProjectDialog({ request }: { request: ProjectRequest }) {
-  if (request.mode !== 'create') return <ExistingProject request={request} />
+function NewProject({ request }: { request: ProjectRequest }) {
+  const submit = useSubmit()
   return (
-    <Dialog open onOpenChange={(open) => !open && closeRequest(request)}>
+    <Dialog open onOpenChange={(open) => !open && !submit.pending && closeRequest(request)}>
       <DialogContent title={titles.create}>
-        <NameForm request={request} />
+        <NameForm request={request} submit={submit} />
       </DialogContent>
     </Dialog>
+  )
+}
+
+export function ProjectDialog({ request }: { request: ProjectRequest }) {
+  return request.mode === 'create' ? (
+    <NewProject request={request} />
+  ) : (
+    <ExistingProject request={request} />
   )
 }
