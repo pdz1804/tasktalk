@@ -13,9 +13,11 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { Receipt } from '../../../shared/chat-tools.ts'
+import { useLeaveChat } from '../../components/shell/app-shell.tsx'
 import { Button } from '../../components/ui/button.tsx'
 import { cn } from '../../lib/cn.ts'
 import { highlightStore } from '../../lib/highlight.ts'
+import { showTask } from '../tasks/reveal.ts'
 import { failureOf, receiptOf } from './conversation.ts'
 import type { ToolPart } from './conversation.ts'
 
@@ -54,13 +56,20 @@ const count = (items: unknown, noun: string): string => {
 
 function ReceiptCard({ receipt, gone }: { receipt: Receipt; gone: boolean }) {
   const Icon = actionIcons[receipt.action]
+  const leaveChat = useLeaveChat()
   if (gone || receipt.action === 'deleted') return <Card icon={Icon}>{receipt.summary}</Card>
   return (
     <button
       type="button"
       title="Show this task in the list"
       className={cn(cardStyles, 'min-h-10 transition-colors hover:bg-hover')}
-      onClick={() => highlightStore.highlight(receipt.taskId)}
+      // A person asking to see the task, unlike the flash a receipt's arrival causes: the chat
+      // gets out of the way and the list goes to where the task is.
+      onClick={() => {
+        leaveChat()
+        highlightStore.highlight(receipt.taskId)
+        showTask(receipt.taskId)
+      }}
     >
       <Icon className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />
       <span className="min-w-0 flex-1">{receipt.summary}</span>
