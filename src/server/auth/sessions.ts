@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { eq, inArray, lte } from 'drizzle-orm'
 import { sessions } from '../db/schema.ts'
 import type { Db } from '../types.ts'
 import { hashToken, newToken } from './tokens.ts'
@@ -57,5 +57,21 @@ export function findSession(db: Db, token: string, now: number): Session | undef
 export function deleteSession(db: Db, token: string): void {
   db.delete(sessions)
     .where(eq(sessions.id, hashToken(token)))
+    .run()
+}
+
+/** Removes up to limit sessions that ended; run at sign-in so rows nobody uses again do not pile up. */
+export function purgeExpiredSessions(db: Db, now: number, limit = 100): void {
+  db.delete(sessions)
+    .where(
+      inArray(
+        sessions.id,
+        db
+          .select({ id: sessions.id })
+          .from(sessions)
+          .where(lte(sessions.expiresAt, new Date(now).toISOString()))
+          .limit(limit),
+      ),
+    )
     .run()
 }

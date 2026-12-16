@@ -12,7 +12,8 @@ function refused(): AppError {
  * Every request that changes data must name the site it came from. The `Origin` host must equal
  * the `Host` the request was sent to, or the origin must be listed in `APP_ORIGINS`; a missing,
  * unreadable or foreign one gets 403. It does not look at the content type, so forms and JSON are
- * covered alike (Hono's csrf middleware checks form content types only).
+ * covered alike (Hono's csrf middleware checks form content types only). The scheme is ignored on
+ * purpose: a proxy that ends TLS hides it from the server, so only the host can be compared.
  */
 export function originGuard(config: Pick<Config, 'appOrigins'>): MiddlewareHandler {
   return async (c, next) => {

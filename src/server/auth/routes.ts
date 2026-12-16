@@ -2,9 +2,10 @@ import { getConnInfo } from '@hono/node-server/conninfo'
 import { eq } from 'drizzle-orm'
 import type { Context, MiddlewareHandler } from 'hono'
 import { Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { deleteCookie, getSignedCookie, setSignedCookie } from 'hono/cookie'
 import { signInInputSchema, signUpInputSchema } from '../../shared/auth.ts'
-import { AppError } from '../../shared/errors.ts'
+import { AppError, errorBody } from '../../shared/errors.ts'
 import type { User } from '../../shared/user.ts'
 import type { Config } from '../config.ts'
 import { users } from '../db/schema.ts'
@@ -14,11 +15,19 @@ import { parseInput } from '../services/validate.ts'
 import type { Database } from '../types.ts'
 import { originGuard } from './origin.ts'
 import { getDummyHash, hashPassword, verifyPassword } from './password.ts'
-import { createSession, deleteSession, findSession, SESSION_LIFETIME_MS } from './sessions.ts'
+import {
+  createSession,
+  deleteSession,
+  findSession,
+  purgeExpiredSessions,
+  SESSION_LIFETIME_MS,
+} from './sessions.ts'
 
 export const SESSION_COOKIE = 'tasktalk_session'
 export const ATTEMPT_LIMIT = 10
 export const ATTEMPT_WINDOW_MS = 15 * 60_000
+/** Sign-up and sign-in bodies are a few hundred bytes; anything near this is not a person. */
+export const AUTH_BODY_LIMIT_BYTES = 16 * 1024
 
 /** What `requireUser` puts on the context for the routes behind it. */
 export interface AuthEnv {
@@ -117,6 +126,13 @@ export function createAuth(
 
   const routes = new Hono<AuthEnv>()
     .use(guard)
+    .use(
+      '/auth/*',
+      bodyLimit({
+        maxSize: AUTH_BODY_LIMIT_BYTES,
+        onError: (c) => c.json(errorBody('PAYLOAD_TOO_LARGE', 'That request is too large.'), 413),
+      }),
+    )
     .post('/auth/sign-up', async (c) => {
       const address = remoteAddress(c)
       const attempt = signUpAttempts.hit(address)
@@ -156,8 +172,10 @@ export function createAuth(
     .post('/auth/sign-in', async (c) => {
       const { email, password } = parseInput(signInInputSchema, await readJson(c))
       const key = `${email}\n${remoteAddress(c)}`
-      const state = signInFailures.peek(key)
-      if (!state.allowed) throw tooManyAttempts(c, state.retryAfterMs)
+      // The attempt is counted before the slow hash, not after it: otherwise parallel requests all
+      // pass the check while the first ones are still hashing. A success gives the attempt back.
+      const attempt = signInFailures.hit(key)
+      if (!attempt.allowed) throw tooManyAttempts(c, attempt.retryAfterMs)
 
       const row = database
         .select({ id: users.id, email: users.email, passwordHash: users.passwordHash })
@@ -166,11 +184,9 @@ export function createAuth(
         .get()
       // An unknown email still pays for one verification, so the two failures look alike in time.
       const valid = await verifyPassword(row?.passwordHash ?? (await getDummyHash()), password)
-      if (!row || !valid) {
-        signInFailures.hit(key)
-        throw new AppError('INVALID_CREDENTIALS', 'Incorrect email or password.')
-      }
+      if (!row || !valid) throw new AppError('INVALID_CREDENTIALS', 'Incorrect email or password.')
       signInFailures.reset(key)
+      purgeExpiredSessions(database, now())
       await setSessionCookie(c, createSession(database, row.id, now()))
       return c.json({ user: { id: row.id, email: row.email } satisfies User })
     })
