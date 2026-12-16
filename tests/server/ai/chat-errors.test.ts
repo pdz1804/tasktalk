@@ -44,8 +44,10 @@ const send = (app: ReturnType<typeof chatApp>, text = 'hi') =>
 /** The stream ended in exactly one error, with the fixed sentence and nothing of the failure. */
 async function expectOneSafeError(response: Response) {
   expect(response.status).toBe(200)
-  const raw = await response.clone().text()
-  const chunks = await readChunks(response)
+  // The body is read once and parsed from the text. Reading a clone first lets Node's fetch cancel
+  // the original's unread body when the clone is garbage collected, which a long wait makes likely.
+  const raw = await response.text()
+  const chunks = await readChunks(new Response(raw))
   expect(chunksOfType(chunks, 'error')).toEqual([{ type: 'error', errorText: MODEL_ERROR_TEXT }])
   expect(raw).not.toContain(KEY)
   expect(raw).not.toMatch(/\bat .*\(.*:\d+:\d+\)/)
