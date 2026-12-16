@@ -98,13 +98,19 @@ describe('keyboard focus after a change', () => {
     const fetch = server(two().open, { 'PATCH /api/tasks/a': answer.handler })
     await renderTasks(fetch)
     const picker = await main().findByRole('combobox', { name: 'Priority of A' })
-    for (const choice of ['Urgent', 'Low']) {
-      await user.click(picker)
-      await user.click(await screen.findByRole('option', { name: choice }))
-    }
+    const marked = () => picker.closest('[aria-disabled="true"]')
+    expect(marked()).toBeNull()
+    await user.click(picker)
+    await user.click(await screen.findByRole('option', { name: 'Urgent' }))
+    // Says a second choice will not be taken, and looks it.
+    expect(marked()).toHaveClass('aria-disabled:opacity-50')
+    expect(picker).toHaveFocus()
+    await user.click(picker)
+    await user.click(await screen.findByRole('option', { name: 'Low' }))
     expect(picker).toBeEnabled()
     expect(fetch.calls.filter((call) => call.method === 'PATCH')).toHaveLength(1)
     await act(async () => answer.resolve(Response.json(makeTask({ id: 'a', title: 'A' }))))
+    await waitFor(() => expect(marked()).toBeNull())
   })
 
   it('goes to the next row, then the heading, as completed rows leave', async () => {

@@ -90,7 +90,14 @@ export function TaskRow({ task, today, showProject }: TaskRowProps) {
               {due}
             </InlineField>
           </span>
-          <span data-control="priority" className="flex items-center gap-1">
+          <span
+            data-control="priority"
+            // A second choice is not taken while the first is saved. The group says so for the
+            // picker inside it, which stays enabled so it keeps the focus.
+            role="group"
+            aria-disabled={quick.isPending || undefined}
+            className="flex items-center gap-1 aria-disabled:opacity-50"
+          >
             <span
               aria-hidden
               className={cn('size-2 shrink-0 rounded-full', priorityDots[task.priority])}
