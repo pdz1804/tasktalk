@@ -117,7 +117,7 @@ Stack: TypeScript, React and Vite, Tailwind CSS, Hono, SQLite with Drizzle, the 
 
 ## How it was built
 
-This repo is a worked example of the [pdz harness](https://github.com/pdz1804/pdz-harness): skills and checks that take a request to a merged pull request. A [spec](docs/specs/0001-tasktalk-v0-1-0.md) came first, then the [architecture](docs/architecture/overview.md), the [test map](docs/architecture/tests.md), [decision records](docs/decisions/README.md) and a [plan](plans/v0.1.0/plan.md) cut into twelve tasks. Agents built the tasks in six waves, at most three at a time and each with its own files. Every pull request was reviewed by a fresh agent and merged only when the merge gate found its checks green. Choices made on the way are in the [decision log](docs/decisions/log.md).
+This repo is a worked example of the [pdz harness](https://github.com/pdz1804/pdz-harness): skills and checks that take a request to a merged pull request. A [spec](docs/specs/0001-tasktalk-v0-1-0.md) came first, then the [architecture](docs/architecture/overview.md), the [test map](docs/architecture/tests.md), [decision records](docs/decisions/README.md) and a [plan](plans/v0.1.0/plan.md) cut into twelve tasks. The plan cut the tasks into six waves of at most three, each task with its own files; the chat panel was still being fixed while wave 5 was built. Every pull request was reviewed by a fresh agent and merged only when the merge gate found its checks green. Choices made on the way are in the [decision log](docs/decisions/log.md).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/how-it-was-built-dark.svg">

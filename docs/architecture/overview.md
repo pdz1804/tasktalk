@@ -25,7 +25,7 @@ Status: this page describes the code of v0.1.0. Where the [decision log](../deci
 | Chat cost bound | at most 5 model steps per message, 30 chat requests per minute per account | spec assumptions |
 | Cost ceiling | 0 currency units without a key; the key owner pays for model calls | owner |
 
-Constraints that cannot change: TypeScript on Node 24, one npm package, SQLite, the Vercel AI SDK, intent decided by tool calls only, made-up data only, public repo.
+Constraints that cannot change: TypeScript on Node (`^22.22.2` or `>=24.15.0`; `.nvmrc` pins 24), one npm package, SQLite, the Vercel AI SDK, intent decided by tool calls only, made-up data only, public repo.
 
 ## Parts
 
@@ -185,16 +185,16 @@ Error body everywhere: `{ error: { code, message, fields? } }`. Codes: `VALIDATI
 | The conversation grows past 100 KB | "Start a new chat" | The chat history | Start a new chat | 413 `PAYLOAD_TOO_LARGE` |
 | No key set | Chat says it is off and the input is disabled; the rest works | Nothing | Set `AI_API_KEY` in `.env` and restart | `GET /api/chat/status` is false |
 | Model calls a tool with bad arguments | A quiet note, or a card that says what failed | Nothing | The model retries inside the 5-step limit | Tool part with an error or `VALIDATION_ERROR` |
-| Model loops | The answer stops after 5 steps | Steps that worked stay done | Ask again | Step count in the log |
-| Model tries to delete | A "Delete or keep" question | Nothing until a click | Click Keep, or leave | Test: no delete without approval |
+| Model loops | The answer stops after 5 steps | Steps that worked stay done | Ask again | None in the log; the answer ends after the fifth step |
+| Model tries to delete | A "Delete or keep" question | Nothing until a click | Click Keep, or leave | `tests/server/ai/chat-approval.test.ts` |
 | Model is given a foreign id | A card saying the task was not found | Nothing | none needed | Cross-user test |
 | Same request twice (double click, retry) | Complete and reopen are idempotent; create makes two tasks | A duplicate task, deletable | Delete the extra | Plain duplicate in the list; accepted |
 | Database file missing or folder unwritable | Server refuses to start with a message | Nothing | Create the folder or fix rights; `npm run dev` creates `data` | Start-up error |
 | Migration fails | Server refuses to start | Nothing (a failed migration runs in a transaction) | Restore the file from backup, fix the migration | Start-up error |
 | Two writes at once | The second waits up to 5 seconds (busy timeout), then fails with 500 `INTERNAL` | Nothing | Retry | Busy-timeout error in the log |
 | Server restarts | Still signed in when `SESSION_SECRET` is set (in development without one, a random secret is made per process and people sign in again); open chat loses its conversation | The chat tab's history, a pending approval | Write again | By design |
-| Cookie is stolen | The thief is signed in until sign-out or 30 days | Account access | Sign out; the session row is deleted | none beyond the log of sign-ins; accepted for v0.1.0 |
-| Hostile input (long strings, wrong types, huge body, script in a title) | A validation message, or text shown as plain text | Nothing | None needed | Refusal tests in the [test map](tests.md) |
+| Cookie is stolen | The thief is signed in until sign-out or 30 days | Account access | Sign out; the session row is deleted | None: sign-ins are not logged; accepted for v0.1.0 |
+| Hostile input (long strings, wrong types, huge body, script in a title) | A validation message, or text shown as plain text | Nothing | None needed | Refusal tests of the schemas, services and routes; how a script-like title renders is not tested |
 
 ## Security model
 
@@ -207,9 +207,9 @@ What is protected: tasks and account data of each person on a shared instance, a
 | A made-up delete approval posted by the browser | The approval request is signed with a key derived from `SESSION_SECRET` | Test: a forged approval deletes nothing |
 | Stolen database file | Passwords as argon2id, session tokens stored as SHA-256 | Test: no raw token in the table |
 | Guessing passwords | Generic sign-in error, 10 failures per (email, address) pair per 15 minutes; 10 sign-ups per address per 15 minutes | Rate-limit test |
-| Script in a title or note | React escapes text; no raw HTML rendering anywhere | End-to-end test with a script-like title |
+| Script in a title or note | React escapes text; no raw HTML rendering anywhere | Review rule (no `dangerouslySetInnerHTML` in `src/web/`); `tests/server/services/tasks.test.ts` stores a script-like title unchanged; rendering one is not tested |
 | SQL injection | Drizzle parameterises; no string-built SQL | Review rule; test with quote characters |
-| Text in a task that tells the model to act | Tools are limited to the person's data, deletes need a click, 5 steps at most, tool descriptions mark stored text as data | Test: a task titled with an instruction does not delete |
+| Text in a task that tells the model to act | Tools are limited to the person's data, deletes need a click, 5 steps at most, tool descriptions mark stored text as data | `tests/server/ai/chat-approval.test.ts`: no delete without the person's answer. A task titled with an instruction is not tested |
 | A fake assistant in production | The mock model is accepted only when `NODE_ENV=test`; the server refuses to start with `AI_PROVIDER=mock` in production; the rule lives in `src/server/config.ts` and `getModel` only reads it | Startup test (decision 0006) |
 | Key or secret leaks | Read from the environment only; `.env` ignored; errors never echo it; `.env.example` holds placeholders; gitleaks and the private check run in CI | CI jobs |
 | Overlong input and cost abuse | Body size 100 KB, 30 chat requests per minute, field limits | Boundary tests |
@@ -247,7 +247,7 @@ Worst first.
 
 | # | Risk and trigger | Evidence or assumption | How we notice | Smallest fix |
 |---|---|---|---|---|
-| 1 | A change by the model or a route skips the ownership check | Rule is by construction (decision 0004), not by review | The two-user tests at service, REST and chat level fail; the lint rule fails | Fix the service; add the missing test first |
+| 1 | A change by the model or a route skips the ownership check | Rule is by construction (decision 0004), not by review | The two-user tests at service, REST and chat level fail | Fix the service; add the missing test first |
 | 2 | A real model fills the tool schemas badly | Every test in CI uses a scripted model | The live suite (`tests/live/`, needs a key) or a person trying it | Improve tool descriptions; tools refuse bad input anyway |
 | 3 | Streaming browser tests are flaky | Assumed: streams vary with load | A test passes only on retry, which counts as a failure | Zero-delay scripted streams; wait for visible conditions, never sleep |
 | 4 | The dev session secret and in-memory limiter are mistaken for production safety | Documented in `.env.example` and decision 0003 | Production start without a secret is refused | Keep the refusal test |
