@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createUIMessageStream, createUIMessageStreamResponse } from 'ai'
 import type { UIMessage, UIMessageStreamWriter } from 'ai'
@@ -42,6 +42,32 @@ function streamed(script: Script): Response {
       onError: () => SERVER_ERROR,
     }),
   })
+}
+
+/**
+ * The same stream over a connection that `drop` breaks: what was written arrives, then the body
+ * fails the way a lost network does.
+ */
+function dropped(script: Script) {
+  let drop = () => {}
+  const lost = new Promise<void>((resolve) => (drop = resolve))
+  const response = () => {
+    const source = streamed(async (writer) => {
+      await script(writer)
+      await new Promise<never>(() => {})
+    })
+    const reader = source.body!.getReader()
+    void lost.then(() => reader.cancel())
+    const body = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        const { value } = await reader.read()
+        if (value) controller.enqueue(value)
+        else controller.error(new TypeError('network error'))
+      },
+    })
+    return new Response(body, { headers: source.headers })
+  }
+  return { response, drop: () => drop() }
 }
 
 const say = (writer: UIMessageStreamWriter, text: string, id = 't1') => {
@@ -187,6 +213,45 @@ describe('chat panel with a model', () => {
     await act(async () => finish())
   })
 
+  it('keeps the draft and posts nothing on "Stop", then focuses the box', async () => {
+    const invalidate = vi.spyOn(query, 'invalidateAll')
+    const { user, bodies, queryClient } = setup({
+      answers: [() => streamed(async () => new Promise<never>(() => {}))],
+    })
+    await write(user, 'hello')
+    const stop = await screen.findByRole('button', { name: 'Stop' })
+    await user.type(await input(), 'half a thought')
+    await user.click(stop)
+    const send = await screen.findByRole('button', { name: 'Send' })
+    // A reused node would become a submit button in the middle of the click.
+    expect(send).not.toBe(stop)
+    expect(await input()).toHaveValue('half a thought')
+    expect(await input()).toHaveFocus()
+    expect(bodies).toHaveLength(1)
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith(queryClient))
+  })
+
+  it('sends nothing on Enter while an answer is arriving', async () => {
+    const { user, bodies } = setup({
+      answers: [() => streamed(async () => new Promise<never>(() => {}))],
+    })
+    await write(user, 'hello')
+    await screen.findByRole('button', { name: 'Stop' })
+    await user.type(await input(), 'next{Enter}')
+    expect(await input()).toHaveValue('next')
+    expect(bodies).toHaveLength(1)
+  })
+
+  it('leaves Enter to an input method that is composing', async () => {
+    const { user, bodies } = setup({ answers: [() => streamed((writer) => say(writer, 'Ok.'))] })
+    const box = await input()
+    await waitFor(() => expect(box).toBeEnabled())
+    await user.type(box, 'xin chao')
+    fireEvent.keyDown(box, { key: 'Enter', isComposing: true })
+    expect(box).toHaveValue('xin chao')
+    expect(bodies).toHaveLength(0)
+  })
+
   it('turns every tool call into a card', async () => {
     const { user, container } = setup({
       answers: [
@@ -216,6 +281,8 @@ describe('chat panel with a model', () => {
     expect(await within(list).findByText('Looked up 2 tasks')).toBeInTheDocument()
     expect(within(list).getByText('Looked up 1 project')).toBeInTheDocument()
     expect(within(list).getByText('Could not find that task')).toBeInTheDocument()
+    expect(updates()).toHaveTextContent('Could not find that task')
+    expect(updates()).toHaveTextContent('The assistant made a request that was not valid.')
     expect(
       within(list).getByText('The assistant made a request that was not valid.'),
     ).toBeInTheDocument()
@@ -232,6 +299,7 @@ describe('chat panel with a model', () => {
     const card = await screen.findByRole('button', { name: "Created 'Pay rent' - Fri - High" })
     expect(updates()).toHaveTextContent("Created 'Pay rent' - Fri - High")
     expect(invalidate).toHaveBeenCalledExactlyOnceWith(queryClient)
+    expect(highlightStore.get()).toBe('task-1')
     highlightStore.clear()
     await user.click(card)
     expect(highlightStore.get()).toBe('task-1')
@@ -279,8 +347,9 @@ describe('chat panel with a model', () => {
       ],
     })
     await write(user, 'move it')
-    expect(await screen.findByText('Could not update the task')).toBeInTheDocument()
-    expect(screen.getByText('That project was not found.')).toBeInTheDocument()
+    const list = await screen.findByRole('list', { name: 'Conversation' })
+    expect(await within(list).findByText('Could not update the task')).toBeInTheDocument()
+    expect(within(list).getByText('That project was not found.')).toBeInTheDocument()
   })
   it('does not offer the receipt of a deleted task as a link', async () => {
     const { user } = setup({
@@ -322,6 +391,7 @@ describe('deleting by chat', () => {
     })
     await write(user, 'delete rent')
     expect(await screen.findByRole('group', { name: "Delete 'Pay rent'?" })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Keep' })).toHaveFocus()
     expect(updates()).toHaveTextContent("Delete 'Pay rent'?")
     expect(await input()).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
@@ -339,6 +409,44 @@ describe('deleting by chat', () => {
       }),
     )
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Message' })).toBeEnabled())
+  })
+
+  it('does not take focus from somewhere else on the page', async () => {
+    let ask = () => {}
+    const held = new Promise<void>((resolve) => (ask = resolve))
+    const { user } = setup({
+      answers: [
+        () =>
+          streamed(async (writer) => {
+            await held
+            askDelete(writer)
+          }),
+      ],
+    })
+    await write(user, 'delete rent')
+    const elsewhere = screen.getByRole('button', { name: /su@example.com/ })
+    elsewhere.focus()
+    await act(async () => ask())
+    await screen.findByRole('button', { name: 'Keep' })
+    expect(elsewhere).toHaveFocus()
+  })
+
+  it('says what an answered delete is waiting for when it could not be sent', async () => {
+    const { user } = setup({
+      answers: [
+        () => streamed(askDelete),
+        () =>
+          Response.json(
+            { error: { code: 'RATE_LIMITED', message: 'Too many messages.' } },
+            { status: 429 },
+          ),
+      ],
+    })
+    await write(user, 'delete rent')
+    await user.click(await screen.findByRole('button', { name: 'Delete' }))
+    await screen.findByRole('alert')
+    expect(within(conversation()).getByText('Waiting to delete')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
   })
 
   it('keeps the task on "Keep"', async () => {
@@ -409,6 +517,43 @@ describe('a failed answer', () => {
     expect(await within(conversation()).findByText('A whole answer.')).toBeInTheDocument()
     expect(screen.queryByText('Half an ans')).not.toBeInTheDocument()
     expect(bodies[2]?.messages.map((message) => message.role)).toEqual(['user'])
+  })
+
+  it('offers no replay when a change may have been saved unseen', async () => {
+    const invalidate = vi.spyOn(query, 'invalidateAll')
+    const broken = dropped((writer) => {
+      writer.write({
+        type: 'tool-input-available',
+        toolCallId: 'call-1',
+        toolName: 'createTask',
+        input: { title: 'Pay rent' },
+      })
+    })
+    const { user, bodies, queryClient } = setup({ answers: [broken.response] })
+    await write(user, 'add rent')
+    await screen.findByText('Working…')
+    await act(async () => broken.drop())
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Some changes may already be saved. Check your list, then write again.',
+    )
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+    expect(invalidate).toHaveBeenCalledWith(queryClient)
+    expect(bodies).toHaveLength(1)
+  })
+
+  it('has its own sentence, and a retry, for a connection lost mid-answer', async () => {
+    const broken = dropped((writer) => {
+      writer.write({ type: 'text-start', id: 't1' })
+      writer.write({ type: 'text-delta', id: 't1', delta: 'Let me' })
+    })
+    const { user } = setup({ answers: [broken.response] })
+    await write(user, 'hello')
+    await within(await screen.findByRole('list', { name: 'Conversation' })).findByText('Let me')
+    await act(async () => broken.drop())
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The connection was lost before the answer finished.',
+    )
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
   })
 
   it('leaves a call without a result out of the next request', async () => {

@@ -1,6 +1,6 @@
 import { getToolName, isToolUIPart } from 'ai'
 import type { UIMessage } from 'ai'
-import { receiptSchema } from '../../../shared/chat-tools.ts'
+import { receiptSchema, toolFailureSchema } from '../../../shared/chat-tools.ts'
 import type { Receipt } from '../../../shared/chat-tools.ts'
 import { ApiError } from '../../lib/api.ts'
 
@@ -17,6 +17,36 @@ export function receiptOf(part: ToolPart): Receipt | undefined {
 }
 
 const toolParts = (message: UIMessage): ToolPart[] => message.parts.filter(isToolUIPart)
+
+const failureHeadlines: Record<string, string> = {
+  listProjects: 'Could not list the projects',
+  listTasks: 'Could not list the tasks',
+  createTask: 'Could not create the task',
+  updateTask: 'Could not update the task',
+  completeTask: 'Could not complete the task',
+  deleteTask: 'Could not delete the task',
+}
+
+/** A change of project can miss the project instead, and then the server's sentence says so. */
+const meansMissingTask = (name: string, input: unknown): boolean =>
+  name === 'completeTask' ||
+  name === 'deleteTask' ||
+  (name === 'updateTask' && (input as { projectId?: unknown } | null)?.projectId === undefined)
+
+/** What a card says, and the live region announces, for a call that was answered with a failure. */
+export function failureOf(part: ToolPart): { headline: string; detail?: string } | undefined {
+  if (part.state !== 'output-available') return undefined
+  const failure = toolFailureSchema.safeParse(part.output)
+  if (!failure.success) return undefined
+  const name = getToolName(part)
+  if (failure.data.code === 'NOT_FOUND' && meansMissingTask(name, part.input)) {
+    return { headline: 'Could not find that task' }
+  }
+  return {
+    headline: failureHeadlines[name] ?? 'That did not work',
+    detail: failure.data.message,
+  }
+}
 
 /** A delete the person has not answered yet. Nothing else may be sent while there is one. */
 export function awaitsApproval(messages: UIMessage[]): boolean {
@@ -59,9 +89,27 @@ function withoutUnfinished(messages: UIMessage[], continued: boolean): UIMessage
 export const historyForNewMessage = (messages: UIMessage[]): UIMessage[] =>
   withoutUnfinished(messages, false)
 
+const CHANGING_TOOLS = new Set(['createTask', 'updateTask', 'completeTask'])
+
 /**
- * The history "Try again" sends. A broken answer that already did something is continued, so its
- * receipts stay and nothing is done twice; one that did nothing is dropped and asked for again.
+ * True when the broken answer called a tool that changes tasks and no result arrived. The server may
+ * have run it, so asking again could do it twice.
+ */
+export function mayHaveChangedUnseen(messages: UIMessage[]): boolean {
+  const last = messages.at(-1)
+  return (
+    last !== undefined &&
+    toolParts(last).some(
+      (part) =>
+        CHANGING_TOOLS.has(getToolName(part)) &&
+        (part.state === 'input-streaming' || part.state === 'input-available'),
+    )
+  )
+}
+
+/**
+ * The history "Try again" sends, when `mayHaveChangedUnseen` is false. A broken answer with a
+ * result is continued, so its receipts stay; one without is dropped and asked for again.
  */
 export function historyForRetry(messages: UIMessage[]): UIMessage[] {
   const last = messages.at(-1)
@@ -71,6 +119,9 @@ export function historyForRetry(messages: UIMessage[]): UIMessage[] {
   const kept = last?.role === 'assistant' && !didSomething ? messages.slice(0, -1) : messages
   return withoutUnfinished(kept, true)
 }
+
+export const UNSEEN_CHANGES_TEXT =
+  'The answer broke off. Some changes may already be saved. Check your list, then write again.'
 
 export const CONNECTION_ERROR_TEXT = 'The connection was lost before the answer finished.'
 
@@ -90,8 +141,8 @@ export interface Announcement {
 }
 
 /**
- * What a screen reader is told, in order: each finished sentence of the assistant, each receipt and
- * each delete question. Entries are only ever added, so each is read once.
+ * What a screen reader is told, in order: each finished sentence of the assistant, each receipt or
+ * failure and each delete question. Entries are only ever added, so each is read once.
  */
 export function announcements(messages: UIMessage[], streaming: boolean): Announcement[] {
   const entries: Announcement[] = []
@@ -109,7 +160,10 @@ export function announcements(messages: UIMessage[], streaming: boolean): Announ
       }
       if (!isToolUIPart(part)) return
       const receipt = receiptOf(part)
+      const failure = failureOf(part)
       if (receipt) entries.push({ key, text: receipt.summary })
+      else if (failure) entries.push({ key, text: failure.headline })
+      else if (part.state === 'output-error') entries.push({ key, text: part.errorText })
       else if (part.state === 'approval-requested') {
         const question = part.approval.requestReason ?? `Confirm ${getToolName(part)}?`
         entries.push({ key: `${key}-question`, text: question })

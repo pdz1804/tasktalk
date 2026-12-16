@@ -18,7 +18,9 @@ import {
   errorSentence,
   historyForNewMessage,
   historyForRetry,
+  mayHaveChangedUnseen,
   receiptOf,
+  UNSEEN_CHANGES_TEXT,
 } from './conversation.ts'
 import { MessageList } from './message-list.tsx'
 
@@ -104,23 +106,34 @@ export function ChatPanel() {
   const { ref: listRef, onScroll, follow } = useFollowBottom(messages, chat.status)
   const [draft, setDraft] = useState('')
   const input = useRef<HTMLTextAreaElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
 
   const configured = status.data?.configured === true
   const busy = chat.status === 'submitted' || chat.status === 'streaming'
   const pending = !busy && awaitsApproval(messages)
   const blocked = !configured || pending
+  const unsure = error !== undefined && mayHaveChangedUnseen(messages)
+
+  // The question disables the message box, which would drop a keyboard user on the page body.
+  // Focus somewhere else on the page is left alone.
+  useEffect(() => {
+    if (!pending) return
+    const focused = document.activeElement
+    if (focused !== document.body && !panel.current?.contains(focused)) return
+    panel.current?.querySelector<HTMLButtonElement>('[data-keep]')?.focus()
+  }, [pending])
 
   const send = (text: string) => {
     if (blocked || busy || text.trim() === '') return
-    chat.clearError()
     chat.setMessages(historyForNewMessage(messages))
     follow()
     setDraft('')
+    // The button that was pressed (Send or an example) goes away with the send.
+    input.current?.focus()
     void chat.sendMessage({ text: text.trim() })
   }
 
   const retry = () => {
-    chat.clearError()
     chat.setMessages(historyForRetry(messages))
     follow()
     input.current?.focus()
@@ -133,6 +146,11 @@ export function ChatPanel() {
     input.current?.focus()
   }
 
+  const stop = () => {
+    input.current?.focus()
+    void chat.stop()
+  }
+
   const answer = (id: string, approved: boolean) => {
     // The buttons go away with the answer, so focus moves to the conversation first.
     listRef.current?.focus()
@@ -141,7 +159,7 @@ export function ChatPanel() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div ref={panel} className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-14 shrink-0 items-center border-b border-line px-4 md:max-lg:sr-only">
         <h2 className="text-base font-semibold">Assistant</h2>
       </div>
@@ -188,12 +206,12 @@ export function ChatPanel() {
             role="alert"
             className="flex flex-col items-start gap-2 rounded-lg border border-danger px-3 py-2 [overflow-wrap:anywhere]"
           >
-            <p>{errorSentence(error)}</p>
+            <p>{unsure ? UNSEEN_CHANGES_TEXT : errorSentence(error)}</p>
             {error instanceof ApiError && error.code === 'PAYLOAD_TOO_LARGE' ? (
               <Button variant="secondary" onClick={startOver}>
                 Start a new chat
               </Button>
-            ) : (
+            ) : unsure ? null : (
               <Button variant="secondary" onClick={retry}>
                 Try again
               </Button>
@@ -212,7 +230,7 @@ export function ChatPanel() {
         value={draft}
         onChange={setDraft}
         onSend={() => send(draft)}
-        onStop={() => void chat.stop()}
+        onStop={stop}
         busy={busy}
         disabled={blocked}
         placeholder={pending ? 'Choose Delete or Keep first' : 'Write a message'}

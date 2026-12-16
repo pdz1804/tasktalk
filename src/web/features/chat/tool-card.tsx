@@ -12,12 +12,11 @@ import {
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { toolFailureSchema } from '../../../shared/chat-tools.ts'
 import type { Receipt } from '../../../shared/chat-tools.ts'
 import { Button } from '../../components/ui/button.tsx'
 import { cn } from '../../lib/cn.ts'
 import { highlightStore } from '../../lib/highlight.ts'
-import { receiptOf } from './conversation.ts'
+import { failureOf, receiptOf } from './conversation.ts'
 import type { ToolPart } from './conversation.ts'
 
 const actionIcons: Record<Receipt['action'], LucideIcon> = {
@@ -27,21 +26,6 @@ const actionIcons: Record<Receipt['action'], LucideIcon> = {
   reopened: RotateCcw,
   deleted: Trash2,
 }
-
-const failureHeadlines: Record<string, string> = {
-  listProjects: 'Could not list the projects',
-  listTasks: 'Could not list the tasks',
-  createTask: 'Could not create the task',
-  updateTask: 'Could not update the task',
-  completeTask: 'Could not complete the task',
-  deleteTask: 'Could not delete the task',
-}
-
-/** A change of project can miss the project instead, and then the server's sentence says so. */
-const meansMissingTask = (name: string, input: unknown): boolean =>
-  name === 'completeTask' ||
-  name === 'deleteTask' ||
-  (name === 'updateTask' && (input as { projectId?: unknown } | null)?.projectId === undefined)
 
 const cardStyles =
   'flex w-full items-start gap-2 rounded-lg border border-line bg-raised px-3 py-2 text-left [overflow-wrap:anywhere]'
@@ -108,7 +92,7 @@ export function ToolCard({ part, busy, deleted, onAnswer }: ToolCardProps) {
             <Button variant="danger" onClick={() => onAnswer(id, true)}>
               Delete
             </Button>
-            <Button variant="secondary" onClick={() => onAnswer(id, false)}>
+            <Button data-keep variant="secondary" onClick={() => onAnswer(id, false)}>
               Keep
             </Button>
           </div>
@@ -129,15 +113,12 @@ export function ToolCard({ part, busy, deleted, onAnswer }: ToolCardProps) {
     case 'output-available': {
       const receipt = receiptOf(part)
       if (receipt) return <ReceiptCard receipt={receipt} gone={deleted.has(receipt.taskId)} />
-      const failure = toolFailureSchema.safeParse(part.output)
-      if (failure.success) {
-        if (failure.data.code === 'NOT_FOUND' && meansMissingTask(name, part.input)) {
-          return <Card icon={CircleAlert}>Could not find that task</Card>
-        }
+      const failure = failureOf(part)
+      if (failure) {
         return (
           <Card icon={CircleAlert}>
-            <p className="font-medium">{failureHeadlines[name] ?? 'That did not work'}</p>
-            <p className="text-fg-muted">{failure.data.message}</p>
+            <p className={failure.detail ? 'font-medium' : undefined}>{failure.headline}</p>
+            {failure.detail && <p className="text-fg-muted">{failure.detail}</p>}
           </Card>
         )
       }
@@ -150,11 +131,15 @@ export function ToolCard({ part, busy, deleted, onAnswer }: ToolCardProps) {
         </Card>
       )
     }
-    default:
+    default: {
+      const waiting = !busy && part.state === 'approval-responded'
+      let text = busy ? 'Working…' : 'Not finished'
+      if (waiting) text = part.approval.approved ? 'Waiting to delete' : 'Keeping'
       return (
         <Card icon={Loader} muted>
-          {busy ? 'Working…' : 'Not finished'}
+          {text}
         </Card>
       )
+    }
   }
 }
