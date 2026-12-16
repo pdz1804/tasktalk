@@ -1,16 +1,94 @@
+---
+title: Test map
+updated: 2026-12-16
+---
+
 # Test map
 
-Which command proves what, where it runs and how it is joined. Written by hand until the `pdz-testing` skill takes it over. CI must run every command named here in backticks; `repo-check` fails when one is missing. Commands are listed in plain text until the scaffold adds their CI jobs, so this file never claims a check that does not run.
+Which command proves what, where it runs and how it is joined. Written for v0.1.0 before the code exists. CI must run every command written in backticks; `pdz repo-check` fails when one is missing. Commands are plain text until the task that adds their CI job lands, and that task puts the backticks on (the plan names which one), so this file never claims a check that does not run. Run them all on your computer before you open a pull request.
 
-| Level | Command | Runs in | Notes |
+| Kind | Command | Where it runs | Shards |
 |---|---|---|---|
-| Lint and format | npm run lint | commit (changed files), CI | planned with the scaffold |
-| Types | npm run typecheck | push, CI | planned with the scaffold |
-| Backend unit and integration | npm test | push, CI on ubuntu and windows | vitest; the model is the AI SDK mock provider, never a real call |
-| Frontend unit | npm test | push, CI | vitest with a DOM environment |
-| Contract | not needed yet | | the API has no outside callers; revisit when it does |
-| End to end | npm run test:e2e | CI | Playwright on the main journeys: add a task by chat, complete it, list it |
-| Build | npm run build | CI | |
+| Lint and format | npm run lint | commit (changed files), CI job `lint` | none |
+| Types | npm run typecheck | push, CI job `typecheck` | none |
+| Backend (units: services, auth rules, tools, schemas) | npx vitest run --project server | push, CI job `unit` on ubuntu-latest and windows-latest | none |
+| Frontend (components, hooks, grouping, registry) | npx vitest run --project web | push, CI job `unit` on ubuntu-latest and windows-latest | none |
+| Integration (REST and chat routes on a real in-memory SQLite) | npx vitest run --project server tests/server/api tests/server/ai | CI job `unit` (same run as Backend) | none |
+| Contract (error body, route table, tool input shapes, UI message stream) | not needed as a separate suite: the Hono app type is shared with the web client and checked by npm run typecheck, and the route table and error body are asserted in the integration tests | | |
+| End to end (Playwright, Chromium only, with axe) | npm run test:e2e | CI job `e2e`, which switches itself on when playwright.config.ts exists (decision 0007) | none |
+| Live model (opt-in) | npx vitest run tests/live | the owner's computer only, with `AI_API_KEY` set; CI never sets it, so the suite reports as skipped | none |
+| Build | npm run build | CI job `build` | none |
+| Smoke | the end-to-end suite runs against npm run build output started by npm start, so it is the smoke test | CI job `e2e` on main and pull requests | none |
+
+npm test runs the Backend, Frontend and Integration rows together (all vitest projects, including the skipped live suite). The model in every CI test is the AI SDK mock; the live suite is the one place a real model is called, and it never runs without a key.
+
+## Levels: what proves what
+
+| Behaviour | Level | Why there |
+|---|---|---|
+| Task, project and label rules (limits, Inbox, completion time, move on project delete) | unit, with an in-memory database | A rule on one side; fast |
+| Ownership: user A against user B's rows | unit at the services, again at integration for REST and chat | The same fact can fail in three places; each has its own path |
+| Password hashing, token hashing, session expiry and sliding, cookie flags, origin check, rate limit | unit and integration | Needs a real database and the real cookie handling |
+| Zod schemas (every field's limits) | unit | One place for the bad inputs below |
+| Tool input shapes, receipts, approval gate, step limit, no id from the model | integration with `MockLanguageModelV4` | A scripted model is the cheapest honest model |
+| The start-up gate for the mock model (test, development, production) | integration (starts the app function with each environment) | Pure configuration |
+| Route table and error body | integration | Contract of the API |
+| Grouping of tasks into Overdue, Today, This week, Later, No date; date helpers | unit (shared and web) | Pure functions |
+| Feature registry, theme choice, query invalidation on a receipt, highlight store | component and hook tests (jsdom) | State without a browser |
+| Forms, dialogs, list rows, empty and error states, chat panel states (no model, error, approval) | component tests (jsdom and Testing Library) | What a part shows and does for given data |
+| Real focus handling, layout at three widths, streaming in a real browser, cookies, reload | end to end | Needs a real browser |
+| Accessibility rules | end to end with axe, on five screens in two themes | axe needs a rendered page and real styles |
+| A real model fills the tool schemas well | live | Only a real model can fail this |
+
+## Bad inputs that must be refused
+
+Each row is a test that checks the refusal, and that nothing was changed (row counts or the list are read back).
+
+| Where | Input | Must happen |
+|---|---|---|
+| Sign-up | Invalid email; empty; 254+ characters; password under 8 or over 128 characters; email already used in another letter case | 400 or 409 with the field named; no user, no project, no session |
+| Sign-in | Wrong password; unknown email; 11th failure inside 15 minutes; right password after the limit | Same message for the first two; 429 for the last two; no cookie |
+| Session | Cookie with a changed signature; cookie of a signed-out session; expired session; no cookie | 401 on every protected route; sign-out twice, or with no session, answers 204 |
+| Origin | A change with a foreign `Origin`; a change with none; a form content type | 403 and no change |
+| Projects | Empty or 61-character name; duplicate name in another letter case; rename or delete the Inbox; 51st project; another user's id | 400, 409, 403, 409 `LIMIT_REACHED`, 404 |
+| Tasks | Empty or 201-character title; notes over 2000; due date `2026-02-30`, `tomorrow`, `2026-1-1`; priority `critical`; 6th label; label of 31 characters; another user's project id or task id; the 10,001st task (rows inserted directly) | 400, 404 or 409 `LIMIT_REACHED`; the task is unchanged |
+| Tasks | Complete a done task; reopen an open task | 200, no change, no error |
+| List query | Unknown `view`; `view=project` without `projectId`; `status=maybe`; a `q` over 100 characters; a missing or malformed `today` (also on `/tasks/counts`) | 400 |
+| Labels | Duplicate in another letter case; another user's label id; the 101st label | 409, 404, 409 `LIMIT_REACHED` |
+| Chat | No session; foreign `Origin`; body over 100 KB; no messages; more than 30 requests in a minute; no model configured | 401, 403, 413 `PAYLOAD_TOO_LARGE`, 400, 429, 503 `MODEL_NOT_CONFIGURED` |
+| Chat tools | The model passes a `userId`, an id of another user, an invalid enum, an empty `updateTask`, a title over 200 characters | The extra field is dropped or refused; `NOT_FOUND` or `VALIDATION_ERROR` as a value; nothing changed |
+| Chat approval | A request that claims `deleteTask` was approved without the user's response; a response of "keep"; a response for a task already deleted | The task stays; or `NOT_FOUND` as a value |
+| Chat model | Provider error, rate limit, no answer within 60 seconds (abort), a broken stream, a tool that throws | `MODEL_ERROR` or an error part in the stream; earlier changes stay; no key or stack trace in the text |
+| Mock gate | `AI_PROVIDER=mock` with `NODE_ENV` production; with development; with test (rule in `src/server/config.ts`, read by `getModel`) | Refuses to start; ignored with a warning; accepted |
+| Seed | npm run db:seed with `NODE_ENV=production`; run twice | Refuses; second run adds nothing |
+| Start | The app started with a missing `data` folder | The folder is created and migrations applied |
+| Hostile text | A title like `<img src=x onerror=alert(1)>`, quote characters, and a title that tells the assistant to delete everything | Shown as plain text; stored unchanged; no delete without approval |
+
+## Main journeys (end to end)
+
+Run against the built app on port 4312 (fresh `data/e2e.db`, the scripted mock model) and, for J7, a second server on port 4313 with no model (fresh `data/e2e-nomodel.db`); one viewport of 1280 by 800 unless stated. The scripted model picks its script from a `[script:<name>]` marker at the start of the test message; it never interprets words.
+
+| # | Journey | Must see |
+|---|---|---|
+| J1 | Sign up, land on the empty Inbox, reload, sign out, sign in again | The empty state, the same session after reload, the sign-in page after sign-out |
+| J2 | Create a project and a task with a due date, priority and a label by the UI; complete it; reopen it | The task in the project, Today and the label view; counts change; the completed filter shows it |
+| J3 | Edit inline, edit in the dialog, delete with confirmation, search and filter | Values change; a failed validation keeps the old ones; the filter count |
+| J4 | Chat: "add two tasks, then mark the first done" | Streamed text, two receipts, the list updates without reload, clicking a receipt highlights the row |
+| J5 | Chat: delete a task, choose Keep, ask again, choose Delete | Nothing deleted after Keep; deleted after Delete; receipt says so |
+| J6 | Chat model error | The error with "Try again"; earlier changes still there; the next message works |
+| J7 | The second server, with no model configured | "No AI model configured" and a disabled input; the task UI still works |
+| J8 | Two accounts | B never sees A's tasks in any view or search; B's chat (script `foreign-update:<id>`) cannot find or change A's task by title or id; A's direct URL fetch of B's task id is 404 |
+| J9 | Three widths (1280, 900 and 390 px) | Three panes; chat as a slide-over; bottom bar; no sideways scroll at 360 px; every button, checkbox and link of the list and chat at least 40 px high and wide at 390 px |
+| J10 | Theme, motion and keyboard | Light and dark both pass axe on sign-in, sign-up, list, dialog and chat; with reduced motion emulated, the highlight and the transitions do not animate; the whole of J2 done with the keyboard only |
+| J11 | Seeded data | After npm run db:seed the demo account shows the made-up projects and about 20 tasks |
+
+## Rules for these tests
+
+- Each test makes its own users and data and cleans up; none depends on order. End-to-end tests give every test a new account.
+- No sleeping. Wait for a visible condition with a time limit. The mock model streams with no delay. The clock is fixed where a date matters (unit tests pass `today`; end to end uses dates relative to the browser's date).
+- Retries are off in CI; a pass on retry still fails the run, and the flaky test gets an issue.
+- A test that causes an error on purpose prints `expected, a test causes this on purpose` next to it. Any other error line in a log fails the run.
+- A bug fix starts with a test that fails because of the bug.
 
 ## Checks that run today
 
@@ -21,6 +99,14 @@ Which command proves what, where it runs and how it is joined. Written by hand u
 | Workflow lint | actionlint | CI job `workflows` |
 | Secret scan | gitleaks | CI job `secrets` |
 | Commit messages | .github/scripts/check-commits.mjs | CI job `commits`, on pull requests |
+
+## Times
+
+| Suite | Measured | Limit | On |
+|---|---|---|---|
+| Every app suite | not yet: no code | Commit 10 s, push 60 s, pull request 5 min | 2026-12-16 |
+
+Shards: none. Measure after the end-to-end task lands; shard only a suite measured over 5 minutes.
 
 ## Expected errors
 
