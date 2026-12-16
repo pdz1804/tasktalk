@@ -231,7 +231,7 @@ export function AppShell() {
         <nav
           aria-label="Panels"
           inert={menuCovers}
-          className="grid min-h-14 shrink-0 grid-cols-2 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] md:hidden"
+          className="grid h-[calc(3.5rem+env(safe-area-inset-bottom))] shrink-0 grid-cols-2 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] md:hidden"
         >
           <button
             type="button"
