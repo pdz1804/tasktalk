@@ -1,0 +1,681 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TaskTalk mockup B: Ink and Paper</title>
+<link rel="icon" href="data:,">
+<style>
+/* Tokens: same names as src/web/styles/index.css, plus shape, type and motion. */
+:root{color-scheme:light;--canvas:#f8f3e8;--panel:#f0e9da;--raised:#fdfaf3;--hover:#ece3d0;--line:#d8ccb4;--control:#857861;--fg:#231d15;--fg-muted:#5b5040;--accent:#9d3418;--accent-hover:#832a12;--accent-fg:#fdfaf3;--accent-soft:#f0ddcd;--danger:#a11d2b;--danger-fg:#fdfaf3;--danger-soft:#f3dcd6;--priority-urgent:#a8361a;--priority-high:#91590a;--priority-medium:#6b6150;--bubble-me:#2c251b;--bubble-me-fg:#fbf6ea;--scrim:#2a20104d;--shadow:0 1px 2px #3a2c1014;--shadow-lg:8px 8px 0 #2a201033;
+--font-sans:'Segoe UI Variable Text',system-ui,'Segoe UI',sans-serif;--font-display:'Iowan Old Style','Palatino Linotype','Book Antiqua',Palatino,Georgia,serif;--font-mono:'Iowan Old Style','Palatino Linotype','Book Antiqua',Palatino,Georgia,serif;
+--radius:3px;--radius-lg:4px;--check-radius:2px;--stroke:1.6;
+--dur-fast:120ms;--dur-med:260ms;--dur-done:250ms;--ease-out:cubic-bezier(.25,.6,.3,1);--ease-spring:cubic-bezier(.22,1,.36,1);}
+.dark{color-scheme:dark;--canvas:#181511;--panel:#1f1b16;--raised:#25201a;--hover:#302a21;--line:#403829;--control:#8c806a;--fg:#f1e9d8;--fg-muted:#bcb09a;--accent:#ee8f6c;--accent-hover:#f6a688;--accent-fg:#221008;--accent-soft:#40291f;--danger:#f58a8a;--danger-fg:#2a0a0a;--danger-soft:#422421;--priority-urgent:#f2885f;--priority-high:#e8b04c;--priority-medium:#b0a58f;--bubble-me:#e9dfc8;--bubble-me-fg:#221c13;--scrim:#0000008c;--shadow:0 1px 2px #00000040;--shadow-lg:8px 8px 0 #00000080;}
+
+*,*::before,*::after{box-sizing:border-box}
+html{font-size:16px;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--canvas);color:var(--fg);font-family:var(--font-sans);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
+h1,h2,h3,h4,p{margin:0}
+ul{list-style:none;margin:0;padding:0}
+button,input,textarea{font:inherit;color:inherit;margin:0}
+button{cursor:pointer;background:none;border:0;padding:0;text-align:left}
+button:disabled{cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+::placeholder{color:var(--fg-muted);opacity:1}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.ic{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:var(--stroke,1.8);stroke-linecap:round;stroke-linejoin:round}
+.page{max-width:1280px;margin:0 auto;padding:24px 16px 40px}
+.page-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:24px}
+.page-head h1{font-family:var(--font-display);font-size:clamp(1.6rem,4vw,2.4rem);line-height:1.15}
+.page-head p{color:var(--fg-muted);max-width:46rem;margin-top:4px}
+.scene{margin:0 0 32px}
+.scene>h2{font-size:.8rem;font-weight:600;color:var(--fg-muted);margin-bottom:10px}
+.muted{color:var(--fg-muted)}
+.grow{flex:1}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 14px;border:1px solid var(--control);border-radius:var(--radius);background:var(--raised);font-weight:550;white-space:nowrap;transition:background-color var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out),transform var(--dur-fast) var(--ease-out)}
+.btn:hover:not(:disabled){background:var(--hover)}
+.btn:active:not(:disabled){transform:scale(.97)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.btn.primary:hover:not(:disabled){background:var(--accent-hover)}
+.btn.primary:disabled{background:var(--hover);border-color:var(--control);color:var(--fg-muted)}
+.btn.danger{background:var(--danger);border-color:var(--danger);color:var(--danger-fg)}
+.btn.danger:hover{background:var(--danger)}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.quiet-danger{border-color:transparent;background:transparent;color:var(--danger)}
+.btn.icon{width:34px;padding:0}
+.select,.input,.search,.composer textarea{border:1px solid var(--control);border-radius:var(--radius);background:var(--raised);min-height:36px}
+.select{display:inline-flex;align-items:center;justify-content:space-between;gap:8px;padding:0 10px;min-width:0}
+.input{width:100%;padding:6px 10px;min-width:0;resize:none;display:block}
+.input.focus{outline:2px solid var(--accent);outline-offset:1px}
+
+.window{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);box-shadow:var(--shadow)}
+.app{container-type:inline-size}
+.app-grid{display:grid;grid-template-columns:232px minmax(0,1fr) 344px;min-height:760px}
+.sidebar{display:flex;flex-direction:column;gap:2px;padding:14px 10px;border-right:1px solid var(--line);min-width:0}
+.brand{display:flex;align-items:center;gap:8px;font-family:var(--font-display);font-size:1.15rem;font-weight:700;padding:2px 6px 10px}
+.mark{display:grid;place-items:center;width:26px;height:26px;border-radius:var(--radius);background:var(--accent);color:var(--accent-fg)}
+.add-side{margin-bottom:8px}
+.sidebar h4{font-size:.75rem;color:var(--fg-muted);font-weight:600;padding:12px 10px 4px}
+.nav,.account{display:flex;align-items:center;gap:10px;min-height:34px;padding:0 10px;border-radius:var(--radius);width:100%;min-width:0;transition:background-color var(--dur-fast)}
+.nav span,.account span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nav small{font-family:var(--font-mono);font-size:.75rem;color:var(--fg-muted)}
+.nav:hover{background:var(--hover)}
+.nav.current{background:var(--accent-soft);font-weight:600}
+.nav.current small{color:var(--fg)}
+.nav-row{display:flex;align-items:center}
+.nav-row .nav{flex:1}
+.sidebar .more{min-height:30px;width:30px;color:var(--fg-muted)}
+.sidebar .new{justify-content:flex-start;padding:0 10px}
+.account{margin-top:auto;border-top:1px solid var(--line);border-radius:0;padding-top:10px;min-height:44px}
+
+.listpane{padding:18px 20px 24px;min-width:0;background:var(--canvas)}
+.list-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.view-title{font-family:var(--font-display);font-size:1.5rem;line-height:1.2}
+.filters{display:flex;flex-wrap:wrap;gap:8px}
+.search{display:flex;align-items:center;gap:8px;flex:1 1 180px;padding:0 10px;color:var(--fg-muted)}
+.search input{border:0;background:transparent;width:100%;min-width:0;min-height:32px;color:var(--fg)}
+.search:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+.search input:focus{outline:none}
+.group-head{position:sticky;top:0;z-index:1;display:flex;align-items:baseline;gap:8px;padding:16px 4px 6px;background:var(--canvas);font-size:.85rem}
+.group-head small{color:var(--fg-muted);font-family:var(--font-mono);font-weight:400}
+.row{display:flex;align-items:flex-start;gap:6px;padding:8px 6px;border-radius:var(--radius);transition:background-color var(--dur-fast),opacity var(--dur-done) var(--ease-out)}
+.row:hover,.row.is-hover{background:var(--hover)}
+.check{display:grid;place-items:center;width:32px;height:28px;flex:none}
+.box{display:grid;place-items:center;width:18px;height:18px;border:1.5px solid var(--control);border-radius:var(--check-radius);background:var(--raised)}
+.tick{width:13px;height:13px;stroke-width:3.2;stroke-dasharray:24;stroke-dashoffset:24}
+.is-done .box{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.is-done .tick{stroke-dashoffset:0;animation:draw var(--dur-done) var(--ease-out)}
+.is-done .title{color:var(--fg-muted);text-decoration:line-through}
+.main{flex:1;min-width:0}
+.title{display:block;font-weight:500;line-height:28px;overflow-wrap:anywhere}
+.meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:.78rem}
+.due{font-family:var(--font-mono);color:var(--fg-muted);min-height:24px;white-space:nowrap}
+.due.overdue{color:var(--danger);font-weight:600}
+.prio{display:inline-flex;align-items:center;gap:6px;min-height:24px;padding:0 6px 0 8px;border:1px solid var(--control);border-radius:var(--radius);background:var(--raised)}
+.prio .ic{width:12px;height:12px}
+.dot{width:8px;height:8px;border-radius:50%;border:1.5px solid var(--priority-medium)}
+[data-p=urgent] .dot{background:var(--priority-urgent);border-color:var(--priority-urgent);border-radius:2px}
+[data-p=high] .dot{background:var(--priority-high);border-color:var(--priority-high)}
+[data-p=medium] .dot{background:var(--priority-medium)}
+.label{padding:1px 8px;border-radius:var(--radius);background:var(--hover);white-space:nowrap}
+.row:hover .label,.row.is-hover .label{background:var(--raised)}
+.acts{opacity:0;transition:opacity var(--dur-fast)}
+.row:hover .acts,.row:focus-within .acts,.row.is-hover .acts,.phone .acts{opacity:1}
+
+.chat{display:flex;flex-direction:column;min-width:0}
+.app .chat{border-left:1px solid var(--line)}
+.chat-head{display:flex;align-items:center;min-height:54px;padding:0 16px;border-bottom:1px solid var(--line)}
+.chat-head h3{font-family:var(--font-display);font-size:1.05rem}
+.chat-body{flex:1;padding:14px;min-width:0}
+.conversation{display:flex;flex-direction:column;gap:14px}
+.msg{display:flex;gap:8px;min-width:0}
+.msg.me{justify-content:flex-end}
+.avatar{display:grid;place-items:center;width:28px;height:28px;flex:none;border-radius:50%;background:var(--accent-soft);color:var(--fg)}
+.stack{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0;flex:1}
+.bubble{padding:8px 12px;border-radius:var(--radius-lg);overflow-wrap:anywhere}
+.me .bubble{max-width:85%;background:var(--bubble-me);color:var(--bubble-me-fg);border-bottom-right-radius:4px}
+.bot .bubble{background:var(--raised);border:1px solid var(--line);border-top-left-radius:4px}
+.card{display:flex;gap:10px;align-self:stretch;padding:8px 12px;border:1px solid var(--line);border-radius:var(--radius);background:var(--raised);overflow-wrap:anywhere}
+.card .ic{margin-top:2px;color:var(--accent)}
+.approval{padding:12px;border-color:var(--danger);gap:10px}
+.approval p{font-weight:600}
+.approval-icon{display:grid;place-items:center;width:30px;height:30px;flex:none;border-radius:var(--radius);background:var(--danger-soft);color:var(--danger)}
+.approval .approval-icon .ic{color:var(--danger);margin:0}
+.answers{display:flex;flex-direction:row-reverse;justify-content:flex-end;gap:8px;margin-top:10px}
+.answers .btn{min-width:80px}
+.answers .btn .ic{color:inherit}
+.composer{display:flex;align-items:flex-end;gap:8px;padding:12px;border-top:1px solid var(--line)}
+.composer textarea{flex:1;min-width:0;resize:none;padding:8px 12px}
+.composer textarea:disabled{background:var(--hover)}
+
+.phone{width:min(390px,100%);margin:0 auto;display:flex;flex-direction:column;border-radius:28px;border:1px solid var(--control);overflow:clip}
+.topbar{display:flex;align-items:center;gap:6px;min-height:52px;padding:0 8px;border-bottom:1px solid var(--line)}
+.topbar .brand{padding:0}
+.phone .listpane{padding:14px 10px 18px;flex:1}
+.phone .btn,.phone .select,.phone .search{min-height:44px}
+.phone .btn.icon{width:44px}
+.phone .filters .select{flex:1 1 130px}
+.phone .search{flex-basis:100%}
+.phone .check{width:40px;height:40px}
+.phone .box{width:20px;height:20px}
+.phone .title{line-height:22px;padding:9px 0 3px;font-size:1rem}
+.phone .meta{gap:4px 8px}
+.phone .due,.phone .prio{min-height:40px}
+/* 40px to touch, a slimmer pill to look at. */
+.phone .prio{position:relative;isolation:isolate;border-color:transparent;background:transparent;padding:0 10px}
+.phone .prio::before{content:'';position:absolute;inset:5px 0;z-index:-1;border:1px solid var(--control);border-radius:inherit;background:var(--raised)}
+@media (min-width:768px){.dialog .input,.dialog .select{min-height:36px}}
+.tabbar{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom) + 14px)}
+.tab{display:flex;flex-direction:column;align-items:center;gap:2px;min-height:48px;justify-content:center;font-size:.75rem;border-radius:var(--radius);color:var(--fg-muted)}
+.tab .ic{width:20px;height:20px}
+.tab.current{color:var(--fg);background:var(--accent-soft);font-weight:600}
+
+.stage{position:relative;display:grid;place-items:center;padding:40px 16px;border-radius:var(--radius-lg);overflow:clip;background:var(--canvas);border:1px solid var(--line)}
+.behind{position:absolute;inset:24px;display:flex;flex-direction:column;gap:16px}
+.behind i{height:52px;border-radius:var(--radius);background:var(--raised);border:1px solid var(--line)}
+.stage::after{content:'';position:absolute;inset:0;background:var(--scrim)}
+.dialog{position:relative;z-index:1;width:min(460px,100%);display:flex;flex-direction:column;gap:12px;padding:20px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--raised);box-shadow:var(--shadow-lg);animation:pop var(--dur-med) var(--ease-spring)}
+.dialog-head{display:flex;align-items:center;justify-content:space-between}
+.dialog-head h3{font-family:var(--font-display);font-size:1.25rem}
+.field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.lbl{font-size:.8rem;font-weight:600}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.inline{display:flex;gap:6px}
+.inline .input{flex:1}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 10px;border-radius:999px;border:1px solid var(--control);background:var(--accent-soft)}
+.chip .ic{width:12px;height:12px}
+.dialog-foot{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+
+.solo{width:min(420px,100%);margin:0 auto}
+.states{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:16px}
+.state{min-width:0}
+.lead{font-weight:650;font-size:1rem}
+.suggestions{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.suggestion{justify-content:flex-start;white-space:normal;text-align:left;min-height:40px;padding:6px 14px}
+.caret{display:inline-block;width:2px;height:1.1em;margin-left:2px;vertical-align:text-bottom;background:var(--accent);animation:blink 1s steps(1) infinite}
+.thinking{color:var(--fg-muted);padding:4px 0;background:linear-gradient(100deg,var(--fg-muted) 35%,var(--fg) 50%,var(--fg-muted) 65%) 0 0/220% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:sheen 1.6s linear infinite}
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:28px 20px;text-align:center}
+.drawing{width:160px;height:110px}
+.d-shade{fill:var(--hover)}
+.d-sheet{fill:var(--raised);stroke:var(--control);stroke-width:2}
+.d-line{fill:none;stroke:var(--control);stroke-width:3;stroke-linecap:round}
+.d-badge{fill:var(--accent)}
+.d-tick{fill:none;stroke:var(--accent-fg);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+.loading{display:flex;flex-direction:column;justify-content:center;gap:18px;padding:24px 18px}
+.skel-row{display:flex;gap:12px}
+.skel-row>div{flex:1;display:flex;flex-direction:column;gap:8px}
+.skel{display:block;height:12px;border-radius:var(--radius);background:linear-gradient(100deg,color-mix(in srgb,var(--control) 30%,transparent) 35%,color-mix(in srgb,var(--control) 14%,transparent) 50%,color-mix(in srgb,var(--control) 30%,transparent) 65%) 0 0/220% 100%;animation:sheen 1.4s linear infinite}
+.skel.round{width:18px;height:18px;border-radius:var(--check-radius);flex:none}
+.skel.short{width:30%;height:8px}
+
+.motion{border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--panel);padding:18px 20px}
+.motion>p{margin-bottom:12px;max-width:60rem}
+.motion dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 18px;margin:0}
+.motion dt{font-weight:650}
+.motion dd{margin:0;color:var(--fg-muted)}
+footer{margin-top:32px;font-size:.8rem;color:var(--fg-muted);text-align:center}
+
+@keyframes draw{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}
+@keyframes blink{50%{opacity:0}}
+@keyframes sheen{from{background-position:120% 0}to{background-position:-100% 0}}
+@keyframes pop{from{opacity:0;transform:translateY(10px) scale(.97)}}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+.msg{animation:rise var(--dur-med) var(--ease-out) backwards}
+
+@container (max-width:1040px){
+  .app-grid{grid-template-columns:minmax(0,1fr) 320px}
+  .sidebar{display:none}
+}
+@container (max-width:640px){
+  .app-grid{grid-template-columns:minmax(0,1fr)}
+  .app .chat{border-left:0;border-top:1px solid var(--line)}
+}
+@media (max-width:767px){
+  body{font-size:16px}
+  .btn,.select,.search,.input,.nav{min-height:44px}
+  .btn.icon{width:44px}
+  .chip,.due,.prio{min-height:40px}
+  .check{width:40px;height:40px}
+  .title{line-height:22px;padding:9px 0 3px}
+  .acts{opacity:1}
+  .listpane{padding:14px 10px 20px}
+  .motion dl{grid-template-columns:minmax(0,1fr)}
+  .motion dd{margin-bottom:8px}
+}
+@media (hover:none){.acts{opacity:1}}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
+
+/* Ink and Paper */
+
+.page-head{border-bottom:3px double var(--fg);padding-bottom:14px}
+.page-head h1{font-weight:600;letter-spacing:-.01em}
+.page-head p{font-family:var(--font-display);font-style:italic}
+.scene>h2{font-family:var(--font-display);font-style:italic;font-size:.95rem;font-weight:400}
+.window{border-color:var(--control)}
+.brand{font-size:1.4rem;font-weight:600}
+.mark{background:transparent;color:var(--accent);border:1.5px solid var(--accent);border-radius:50%}
+.sidebar h4{font-family:var(--font-display);font-style:italic;font-weight:400;font-size:.95rem;border-bottom:1px solid var(--line);margin-bottom:4px;padding-left:6px}
+.nav.current{background:transparent;box-shadow:inset 3px 0 0 var(--accent);border-radius:0;font-weight:700}
+.listpane{padding-left:28px;padding-right:28px}
+.list-head{border-bottom:1px solid var(--fg);padding-bottom:8px}
+.view-title{font-size:2.3rem;font-weight:500;letter-spacing:-.015em}
+.group-head{font-family:var(--font-display);font-size:1.05rem;font-weight:600;font-style:italic;padding:20px 0 6px;border-bottom:1px solid var(--control)}
+.group-head::after{content:'';flex:1}
+.group-head small{font-family:var(--font-display);font-style:normal}
+.row{border-radius:0;border-bottom:1px solid var(--line);padding:9px 0 10px}
+.title{font-family:var(--font-display);font-size:1.08rem;font-weight:500}
+.meta{font-size:.8rem}
+.due{font-style:italic;font-size:.86rem}
+.prio{border-color:transparent;background:transparent;padding:0 2px;font-variant:small-caps;font-size:.9rem;letter-spacing:.03em}
+.prio:hover{border-color:var(--control)}
+.phone .prio::before{display:none}
+.label,.row:hover .label,.row.is-hover .label{background:transparent;border:1px solid var(--control);font-family:var(--font-display);font-style:italic}
+.btn{font-weight:600}
+.btn.primary:not(:disabled){box-shadow:2px 2px 0 var(--fg)}
+.search,.select{background:transparent}
+.chat-head h3,.dialog-head h3{font-style:italic;font-weight:500;font-size:1.35rem}
+.chat-head{border-bottom-color:var(--fg)}
+.avatar{background:transparent;border:1px solid var(--fg);color:var(--accent)}
+.bubble{border-radius:2px}
+.me .bubble{border-radius:2px}
+.bot .bubble{background:transparent;border:0;padding:2px 0;font-family:var(--font-display);font-size:1.05rem}
+.card{border-width:0 0 1px;border-radius:0;background:transparent;padding:6px 2px}
+.approval{border:1px solid var(--danger);border-top-width:4px;background:var(--raised);padding:12px}
+.approval p{font-family:var(--font-display);font-size:1.1rem}
+.lbl{font-family:var(--font-display);font-style:italic;font-weight:400;font-size:.95rem}
+.dialog{border-color:var(--fg)}
+.lead{font-family:var(--font-display);font-size:1.3rem;font-weight:500}
+.chip{border-radius:2px}
+.tab.current{background:transparent;box-shadow:inset 0 2px 0 var(--accent);border-radius:0}
+.d-badge{fill:var(--accent)}
+.d-sheet{fill:var(--raised)}
+</style>
+<script>
+const root = document.documentElement
+const set = (dark) => { root.classList.toggle('dark', dark); root.style.colorScheme = dark ? 'dark' : 'light' }
+set(matchMedia('(prefers-color-scheme: dark)').matches)
+addEventListener('DOMContentLoaded', () => {
+  document.getElementById('theme').addEventListener('click', () => {
+    const next = !root.classList.contains('dark')
+    if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(() => set(next))
+    else set(next)
+  })
+})</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/></symbol>
+  <symbol id="i-today" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M12 14v4M10 16h4"/></symbol>
+  <symbol id="i-upcoming" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 15h8"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2z"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M12 2H2v10l9.3 9.3a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z"/><circle cx="7" cy="7" r="1.2"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M17 3l4 4L8 20l-5 1 1-5z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-done" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M8 12.5l2.7 2.7L16 10"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7.5"/><path d="M21 21l-4.5-4.5"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M11 6h10M11 12h10M11 18h10M3 6l1.5 1.5L7 5M3 17l1.5 1.5L7 16"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.6L19.500 10.500l-5.600 1.900L12 18l-1.900-5.600L4.500 10.500l5.600-1.900z"/><path d="M19 17v4M17 19h4"/></symbol>
+  <symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18A9 9 0 0 0 12 3z" fill="currentColor"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+</svg>
+<div class="page">
+<header class="page-head">
+  <div>
+    <h1>B. Ink and Paper</h1>
+    <p>An editorial notebook: warm paper, serif headlines, hairline rules and one vermilion ink. Type does the work that boxes and shadows usually do.</p>
+  </div>
+  <button class="btn" id="theme"><svg class="ic " aria-hidden="true"><use href="#i-theme"/></svg>Switch theme</button>
+</header>
+<main>
+<section class="scene" data-scene="desktop">
+  <h2>Desktop: list with chat</h2>
+<div class="window app">
+  <div class="app-grid">
+    
+<nav class="sidebar" aria-label="Lists">
+  <div class="brand"><span class="mark"><svg class="ic " aria-hidden="true"><use href="#i-done"/></svg></span>TaskTalk</div>
+  <button class="btn add-side"><svg class="ic " aria-hidden="true"><use href="#i-plus"/></svg>Add task</button>
+  <ul><li><a class="nav current" aria-current="page"><svg class="ic " aria-hidden="true"><use href="#i-inbox"/></svg><span>Inbox</span><small>6</small></a></li><li><a class="nav" ><svg class="ic " aria-hidden="true"><use href="#i-today"/></svg><span>Today</span><small>3</small></a></li><li><a class="nav" ><svg class="ic " aria-hidden="true"><use href="#i-upcoming"/></svg><span>Upcoming</span><small>10</small></a></li></ul>
+  <h4>Projects</h4>
+  <ul><li class="nav-row"><a class="nav"><svg class="ic " aria-hidden="true"><use href="#i-folder"/></svg><span>Garden club</span><small>3</small></a><button class="btn ghost icon more" aria-label="Actions for Garden club"><svg class="ic " aria-hidden="true"><use href="#i-dots"/></svg></button></li><li class="nav-row"><a class="nav"><svg class="ic " aria-hidden="true"><use href="#i-folder"/></svg><span>Home</span><small>5</small></a><button class="btn ghost icon more" aria-label="Actions for Home"><svg class="ic " aria-hidden="true"><use href="#i-dots"/></svg></button></li><li class="nav-row"><a class="nav"><svg class="ic " aria-hidden="true"><use href="#i-folder"/></svg><span>Trip to the coast</span><small>5</small></a><button class="btn ghost icon more" aria-label="Actions for Trip to the coast"><svg class="ic " aria-hidden="true"><use href="#i-dots"/></svg></button></li></ul>
+  <button class="btn ghost new"><svg class="ic " aria-hidden="true"><use href="#i-plus"/></svg>New project</button>
+  <h4>Labels</h4>
+  <ul><li class="nav-row"><a class="nav"><svg class="ic " aria-hidden="true"><use href="#i-tag"/></svg><span>errand</span><small>3</small></a><button class="btn ghost icon more" aria-label="Actions for errand"><svg class="ic " aria-hidden="true"><use href="#i-dots"/></svg></button></li><li class="nav-row"><a class="nav"><svg class="ic " aria-hidden="true"><use href="#i-tag"/></svg><span>planning</span><small>3</small></a><button class="btn ghost icon more" aria-label="Actions for planning"><svg class="ic " aria-hidden="true"><use href="#i-dots"/></svg></button></li><li class="nav-row"><a class="nav"><svg class="ic " aria-hidden="true"><use href="#i-tag"/></svg><span>quick</span><small>4</small></a><button class="btn ghost icon more" aria-label="Actions for quick"><svg class="ic " aria-hidden="true"><use href="#i-dots"/></svg></button></li></ul>
+  <button class="account"><svg class="ic " aria-hidden="true"><use href="#i-user"/></svg><span>Sam Demo</span><svg class="ic " aria-hidden="true"><use href="#i-chevron"/></svg></button>
+</nav>
+    <div class="listpane">
+<div class="list-head">
+  <h3 class="view-title">Inbox</h3>
+  <button class="btn primary"><svg class="ic " aria-hidden="true"><use href="#i-plus"/></svg>Add task</button>
+</div>
+<div class="filters">
+  <label class="search"><svg class="ic " aria-hidden="true"><use href="#i-search"/></svg><input placeholder="Search title or notes" aria-label="Search title or notes"></label>
+  <button class="select" aria-label="Priority filter">Any priority<svg class="ic " aria-hidden="true"><use href="#i-chevron"/></svg></button>
+  <button class="select" aria-label="Status filter">Open<svg class="ic " aria-hidden="true"><use href="#i-chevron"/></svg></button>
+</div>
+  <section class="group">
+    <h4 class="group-head"><span>Overdue</span><small>1</small></h4>
+    <ul class="rows">
+    <li class="row ">
+      <button class="check" role="checkbox" aria-checked="false" aria-label="Complete Call the plumber about the tap"><span class="box"><svg class="ic tick" aria-hidden="true"><use href="#i-check"/></svg></span></button>
+      <div class="main">
+        <span class="title">Call the plumber about the tap</span>
+        <div class="meta">
+          <button class="due overdue" aria-label="Due date of Call the plumber about the tap: Tue 15 Dec">Tue 15 Dec</button>
+          <button class="prio" data-p="high" aria-label="Priority of Call the plumber about the tap: High"><i class="dot"></i>High<svg class="ic " aria-hidden="true"><use href="#i-chevron"/></svg></button>
+          <span class="label">phone</span>
+        </div>
+      </div>
+      <div class="acts"><button class="btn ghost icon" aria-label="Edit details of Call the plumber about the tap"><svg class="ic " aria-hidden="true"><use href="#i-pencil"/></svg></button></div>
+    </li>
+    </ul>
+  </section>
+  <section class="group">
+    <h4 class="group-head"><span>Today</span><small>2</small></h4>
+    <ul class="rows">
+    <li class="row is-hover">
+      <button class="check" role="checkbox" aria-checked="false" aria-label="Complete Buy oat milk and bread"><span class="box"><svg class="ic tick" aria-hidden="true"><use href="#i-check"/></svg></span></button>
+      <div class="main">
+        <span class="title">Buy oat milk and bread</span>
+        <div class="meta">
+          <button class="due" aria-label="Due date of Buy oat milk and bread: Thu 17 Dec">Thu 17 Dec</button>
+          <button class="prio" data-p="medium" aria-label="Priority of Buy oat milk and bread: Medium"><i class="dot"></i>Medium<svg class="ic " aria-hidden="true"><use href="#i-chevron"/></svg></button>
+          <span class="label">errand</span>
+        </div>
+      </div>
+      <div class="acts"><button class="btn ghost icon" aria-label="Edit details of Buy oat milk and bread"><svg class="ic " aria-hidden="true"><use href="#i-pencil"/></svg></button></div>
+    </li>
+    <li class="row is-done">
+      <button class="check" role="checkbox" aria-checked="true" aria-label="Reopen Water the balcony plants"><span class="box"><svg class="ic tick" aria-hidden="true"><use href="#i-check"/></svg></span></button>
+      <div class="main">
+        <span class="title">Water the balcony plants</span>
+        <div class="meta">
+          <button class="due" aria-label="Due date of Water the balcony plants: Thu 17 Dec">Thu 17 Dec</button>
+          <button class="prio" data-p="low" aria-label="Priority of Water the balcony plants: Low"><i class="dot"></i>Low<svg class="ic " aria-hidden="true"><use href="#i-chevron"/></svg></button>
+          
+        </div>
+      </div>
+      <div class="acts"><button class="btn ghost icon" aria-label="Edit details of Water the balcony plants"><svg class="ic " aria-hidden="true"><use href="#i-pencil"/></svg></button></div>
+    </li>
+    </ul>
+  </section>
+  <section class="group">
+    <h4 class="group-head"><span>This week</span><small>2</small></h4>
+    <ul class="rows">
+    <li class="row ">
+      <button class="check" role="checkbox" aria-checked="false" aria-label="Complete Renew the library card"><span class="box"><svg class="ic tick" aria-hidden="true"><use href="#i-check"/></svg></span></button>
+      <div class="main">
+        <span class="title">Renew the library card</span>
+        <div class="meta">
+          <button class="due" aria-label="Due date of Renew the library card: Sun 20 Dec">Sun 20 Dec</button>
+          <button class="prio" data-p="low" aria-label="Priority of Renew the library card: Low"><i class="dot"></i>Low<svg class="ic " aria-hidden="true"><use href="#i-chevron"/></svg></button>
+          <span class="label">errand</span><span class="label">quick</span>
+        </div>
+      </div>
+      <div class="acts"><button class="btn ghost icon" aria-label="Edit details of Renew the library card"><svg class="ic " aria-hidden="true"><use href="#i-pencil"/></svg></button></div>
+    </li>
+    <li class="row ">
+      <button class="check" role="checkbox" aria-checked="false" aria-label="Complete Book the ferry for the coast trip"><span class="box"><svg class="ic tick" aria-hidden="true"><use href="#i-check"/></svg></span></button>
+      <div class="main">
+        <span class="title">Book the ferry for the coast trip</span>
+        <div class="meta">
+          <button class="due" aria-label="Due date of Book the ferry for the coast trip: Sat 19 Dec">Sat 19 Dec</button>
+          <button class="prio" data-p="urgent" aria-label="Priority of Book the ferry for the coast trip: Urgent"><i class="dot"></i>Urgent<svg class="ic " aria-hidden="true"><use href="#i-chevron"/></svg></button>
+          <span class="label">planning</span><span class="label">money</span>
+        </div>
+      </div>
+      <div class="acts"><button class="btn ghost icon" aria-label="Edit details of Book the ferry for the coast trip"><svg class="ic " aria-hidden="true"><use href="#i-pencil"/></svg></button></div>
+    </li>
+    </ul>
+  </section>
+  <section class="group">
+    <h4 class="group-head"><span>No date</span><small>2</small></h4>
+    <ul class="rows">
+    <li class="row ">
+      <button class="check" role="checkbox" aria-checked="false" aria-label="Complete Call the dentist"><span class="box"><svg class="ic tick" aria-hidden="true"><use href="#i-check"/></svg></span></button>
+      <div class="main">
+        <span class="title">Call the dentist</span>
+        <div class="meta">
+          <button class="due" aria-label="Due date of Call the dentist: No date">No date</button>
+          <button class="prio" data-p="high" aria-label="Priority of Call the dentist: High"><i class="dot"></i>High<svg class="ic " aria-hidden="true"><use href="#i-chevron"/></svg></button>
+          
+        </div>
+      </div>
+      <div class="acts"><button class="btn ghost icon" aria-label="Edit details of Call the dentist"><svg class="ic " aria-hidden="true"><use href="#i-pencil"/></svg></button></div>
+    </li>
+    <li class="row ">
+      <button class="check" role="checkbox" aria-checked="false" aria-label="Complete Read the chapter on gardening soil"><span class="box"><svg class="ic tick" aria-hidden="true"><use href="#i-check"/></svg></span></button>
+      <div class="main">
+        <span class="title">Read the chapter on gardening soil</span>
+        <div class="meta">
+          <button class="due" aria-label="Due date of Read the chapter on gardening soil: No date">No date</button>
+          <button class="prio" data-p="low" aria-label="Priority of Read the chapter on gardening soil: Low"><i class="dot"></i>Low<svg class="ic " aria-hidden="true"><use href="#i-chevron"/></svg></button>
+          <span class="label">planning</span>
+        </div>
+      </div>
+      <div class="acts"><button class="btn ghost icon" aria-label="Edit details of Read the chapter on gardening soil"><svg class="ic " aria-hidden="true"><use href="#i-pencil"/></svg></button></div>
+    </li>
+    </ul>
+  </section></div>
+    <aside class="chat" aria-label="Assistant">
+      <div class="chat-head"><h3>Assistant</h3></div>
+      <div class="chat-body">
+<ul class="conversation" aria-label="Conversation">
+  <li class="msg me"><span class="sr">You:</span><p class="bubble">Add "Buy milk" and "Call the dentist", then mark the first one done</p></li>
+  <li class="msg bot"><span class="avatar"><svg class="ic " aria-hidden="true"><use href="#i-spark"/></svg></span><div class="stack"><span class="sr">Assistant:</span><div class="card receipt"><svg class="ic " aria-hidden="true"><use href="#i-plus"/></svg><span>Created 'Buy milk'</span></div><div class="card receipt"><svg class="ic " aria-hidden="true"><use href="#i-plus"/></svg><span>Created 'Call the dentist' - High</span></div><div class="card receipt"><svg class="ic " aria-hidden="true"><use href="#i-done"/></svg><span>Completed 'Buy milk'</span></div><p class="bubble">Done. I added 2 tasks and completed 'Buy milk'.</p></div></li>
+  <li class="msg me"><span class="sr">You:</span><p class="bubble">Delete the task about the plumber</p></li>
+  <li class="msg bot"><span class="avatar"><svg class="ic " aria-hidden="true"><use href="#i-spark"/></svg></span><div class="stack"><span class="sr">Assistant:</span><div class="card receipt"><svg class="ic " aria-hidden="true"><use href="#i-search"/></svg><span>Looked up 1 task</span></div>
+<div class="card approval" role="group" aria-label="Delete 'Call the plumber about the tap'?" tabindex="-1">
+  <span class="approval-icon"><svg class="ic " aria-hidden="true"><use href="#i-trash"/></svg></span>
+  <div>
+    <p>Delete 'Call the plumber about the tap'?</p>
+    <div class="answers"><button class="btn">Keep</button><button class="btn danger">Delete</button></div>
+  </div>
+</div></div></li>
+</ul></div>
+      
+<div class="composer">
+  <textarea aria-label="Message" rows="2" placeholder="Choose Delete or Keep first" disabled></textarea>
+  <button class="btn primary icon send" aria-label="Send" disabled><svg class="ic " aria-hidden="true"><use href="#i-send"/></svg></button>
+</div>
+    </aside>
+  </div>
+</div>
+</section>
+
+<section class="scene" data-scene="phone">
+  <h2>Phone: list</h2>
+<div class="window phone">
+  <div class="topbar"><button class="btn ghost icon" aria-label="Open lists"><svg class="ic " aria-hidden="true"><use href="#i-menu"/></svg></button><span class="brand">TaskTalk</span></div>
+  <div class="listpane">
+<div class="list-head">
+  <h3 class="view-title">Inbox</h3>
+  <button class="btn primary"><svg class="ic " aria-hidden="true"><use href="#i-plus"/></svg>Add task</button>
+</div>
+<div class="filters">
+  <label class="search"><svg class="ic " aria-hidden="true"><use href="#i-search"/></svg><input placeholder="Search title or notes" aria-label="Search title or notes"></label>
+  <button class="select" aria-label="Priority filter">Any priority<svg class="ic " aria-hidden="true"><use href="#i-chevron"/></svg></button>
+  <button class="select" aria-label="Status filter">Open<svg class="ic " aria-hidden="true"><use href="#i-chevron"/></svg></button>
+</div>
+  <section class="group">
+    <h4 class="group-head"><span>Overdue</span><small>1</small></h4>
+    <ul class="rows">
+    <li class="row ">
+      <button class="check" role="checkbox" aria-checked="false" aria-label="Complete Call the plumber about the tap"><span class="box"><svg class="ic tick" aria-hidden="true"><use href="#i-check"/></svg></span></button>
+      <div class="main">
+        <span class="title">Call the plumber about the tap</span>
+        <div class="meta">
+          <button class="due overdue" aria-label="Due date of Call the plumber about the tap: Tue 15 Dec">Tue 15 Dec</button>
+          <button class="prio" data-p="high" aria-label="Priority of Call the plumber about the tap: High"><i class="dot"></i>High<svg class="ic " aria-hidden="true"><use href="#i-chevron"/></svg></button>
+          <span class="label">phone</span>
+        </div>
+      </div>
+      <div class="acts"><button class="btn ghost icon" aria-label="Edit details of Call the plumber about the tap"><svg class="ic " aria-hidden="true"><use href="#i-pencil"/></svg></button></div>
+    </li>
+    </ul>
+  </section>
+  <section class="group">
+    <h4 class="group-head"><span>Today</span><small>2</small></h4>
+    <ul class="rows">
+    <li class="row is-hover">
+      <button class="check" role="checkbox" aria-checked="false" aria-label="Complete Buy oat milk and bread"><span class="box"><svg class="ic tick" aria-hidden="true"><use href="#i-check"/></svg></span></button>
+      <div class="main">
+        <span class="title">Buy oat milk and bread</span>
+        <div class="meta">
+          <button class="due" aria-label="Due date of Buy oat milk and bread: Thu 17 Dec">Thu 17 Dec</button>
+          <button class="prio" data-p="medium" aria-label="Priority of Buy oat milk and bread: Medium"><i class="dot"></i>Medium<svg class="ic " aria-hidden="true"><use href="#i-chevron"/></svg></button>
+          <span class="label">errand</span>
+        </div>
+      </div>
+      <div class="acts"><button class="btn ghost icon" aria-label="Edit details of Buy oat milk and bread"><svg class="ic " aria-hidden="true"><use href="#i-pencil"/></svg></button></div>
+    </li>
+    <li class="row is-done">
+      <button class="check" role="checkbox" aria-checked="true" aria-label="Reopen Water the balcony plants"><span class="box"><svg class="ic tick" aria-hidden="true"><use href="#i-check"/></svg></span></button>
+      <div class="main">
+        <span class="title">Water the balcony plants</span>
+        <div class="meta">
+          <button class="due" aria-label="Due date of Water the balcony plants: Thu 17 Dec">Thu 17 Dec</button>
+          <button class="prio" data-p="low" aria-label="Priority of Water the balcony plants: Low"><i class="dot"></i>Low<svg class="ic " aria-hidden="true"><use href="#i-chevron"/></svg></button>
+          
+        </div>
+      </div>
+      <div class="acts"><button class="btn ghost icon" aria-label="Edit details of Water the balcony plants"><svg class="ic " aria-hidden="true"><use href="#i-pencil"/></svg></button></div>
+    </li>
+    </ul>
+  </section>
+  <section class="group">
+    <h4 class="group-head"><span>This week</span><small>2</small></h4>
+    <ul class="rows">
+    <li class="row ">
+      <button class="check" role="checkbox" aria-checked="false" aria-label="Complete Renew the library card"><span class="box"><svg class="ic tick" aria-hidden="true"><use href="#i-check"/></svg></span></button>
+      <div class="main">
+        <span class="title">Renew the library card</span>
+        <div class="meta">
+          <button class="due" aria-label="Due date of Renew the library card: Sun 20 Dec">Sun 20 Dec</button>
+          <button class="prio" data-p="low" aria-label="Priority of Renew the library card: Low"><i class="dot"></i>Low<svg class="ic " aria-hidden="true"><use href="#i-chevron"/></svg></button>
+          <span class="label">errand</span><span class="label">quick</span>
+        </div>
+      </div>
+      <div class="acts"><button class="btn ghost icon" aria-label="Edit details of Renew the library card"><svg class="ic " aria-hidden="true"><use href="#i-pencil"/></svg></button></div>
+    </li>
+    <li class="row ">
+      <button class="check" role="checkbox" aria-checked="false" aria-label="Complete Book the ferry for the coast trip"><span class="box"><svg class="ic tick" aria-hidden="true"><use href="#i-check"/></svg></span></button>
+      <div class="main">
+        <span class="title">Book the ferry for the coast trip</span>
+        <div class="meta">
+          <button class="due" aria-label="Due date of Book the ferry for the coast trip: Sat 19 Dec">Sat 19 Dec</button>
+          <button class="prio" data-p="urgent" aria-label="Priority of Book the ferry for the coast trip: Urgent"><i class="dot"></i>Urgent<svg class="ic " aria-hidden="true"><use href="#i-chevron"/></svg></button>
+          <span class="label">planning</span><span class="label">money</span>
+        </div>
+      </div>
+      <div class="acts"><button class="btn ghost icon" aria-label="Edit details of Book the ferry for the coast trip"><svg class="ic " aria-hidden="true"><use href="#i-pencil"/></svg></button></div>
+    </li>
+    </ul>
+  </section></div>
+  <div class="tabbar">
+    <button class="tab current" aria-current="page"><svg class="ic " aria-hidden="true"><use href="#i-list"/></svg><span>Tasks</span></button>
+    <button class="tab"><svg class="ic " aria-hidden="true"><use href="#i-chat"/></svg><span>Chat</span></button>
+  </div>
+</div>
+</section>
+
+<section class="scene" data-scene="dialog">
+  <h2>Dialog</h2>
+<div class="stage">
+  <div class="behind" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="dialog" role="dialog" aria-label="Edit task">
+    <div class="dialog-head"><h3>Edit task</h3><button class="btn ghost icon" aria-label="Close"><svg class="ic " aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="field "><span class="lbl">Title</span><input class="input focus" value="Book the ferry for the coast trip" aria-label="Title"></div>
+    <div class="field "><span class="lbl">Notes</span><textarea class="input" rows="3" aria-label="Notes">Two adults and one bicycle. Check the return time first.</textarea></div>
+    <div class="two">
+      <div class="field "><span class="lbl">Due date</span><div class="inline"><input class="input" value="2026-12-19" aria-label="Due date"><button class="btn ghost">Clear</button></div></div>
+      <div class="field "><span class="lbl">Priority</span><button class="select">Urgent<svg class="ic " aria-hidden="true"><use href="#i-chevron"/></svg></button></div>
+    </div>
+    <div class="field "><span class="lbl">Project</span><button class="select">Trip to the coast<svg class="ic " aria-hidden="true"><use href="#i-chevron"/></svg></button></div>
+    <div class="field "><span class="lbl">Labels</span><div class="chips"><button class="chip" aria-label="Remove label planning">planning<svg class="ic " aria-hidden="true"><use href="#i-x"/></svg></button><button class="chip" aria-label="Remove label money">money<svg class="ic " aria-hidden="true"><use href="#i-x"/></svg></button></div><div class="inline"><input class="input" placeholder="New label" aria-label="New label"><button class="btn">Add</button></div></div>
+    <div class="dialog-foot"><button class="btn quiet-danger">Delete</button><span class="grow"></span><button class="btn">Cancel</button><button class="btn primary">Save</button></div>
+  </div>
+</div>
+</section>
+
+<section class="scene" data-scene="approval">
+  <h2>Chat approval card</h2>
+<div class="window solo chat">
+  <div class="chat-head"><h3>Assistant</h3></div>
+  <div class="chat-body">
+    <ul class="conversation" aria-label="Conversation">
+      <li class="msg me"><span class="sr">You:</span><p class="bubble">Delete the task about the plumber</p></li>
+      <li class="msg bot"><span class="avatar"><svg class="ic " aria-hidden="true"><use href="#i-spark"/></svg></span><div class="stack"><span class="sr">Assistant:</span><div class="card receipt"><svg class="ic " aria-hidden="true"><use href="#i-search"/></svg><span>Looked up 1 task</span></div>
+<div class="card approval" role="group" aria-label="Delete 'Call the plumber about the tap'?" tabindex="-1">
+  <span class="approval-icon"><svg class="ic " aria-hidden="true"><use href="#i-trash"/></svg></span>
+  <div>
+    <p>Delete 'Call the plumber about the tap'?</p>
+    <div class="answers"><button class="btn">Keep</button><button class="btn danger">Delete</button></div>
+  </div>
+</div></div></li>
+    </ul>
+  </div>
+  
+<div class="composer">
+  <textarea aria-label="Message" rows="2" placeholder="Choose Delete or Keep first" disabled></textarea>
+  <button class="btn primary icon send" aria-label="Send" disabled><svg class="ic " aria-hidden="true"><use href="#i-send"/></svg></button>
+</div>
+</div>
+</section>
+
+<section class="scene" data-scene="states">
+  <h2>Other states: suggestions, streaming, empty, loading</h2>
+<div class="states">
+  <div class="window chat state">
+    <div class="chat-head"><h3>Assistant</h3></div>
+    <div class="chat-body">
+      <p class="lead">Ask about your tasks</p>
+      <p class="muted">Add, change and finish tasks by writing what you want. A suggestion fills the box; you send it.</p>
+      <div class="suggestions">
+        <button class="btn suggestion">Add "Water the plants" for Friday</button>
+        <button class="btn suggestion">What is due this week?</button>
+        <button class="btn suggestion">Mark "Buy milk" as done</button>
+      </div>
+    </div>
+    
+<div class="composer">
+  <textarea aria-label="Message" rows="2" placeholder="Write a message"></textarea>
+  <button class="btn primary icon send" aria-label="Send"><svg class="ic " aria-hidden="true"><use href="#i-send"/></svg></button>
+</div>
+  </div>
+  <div class="window chat state">
+    <div class="chat-head"><h3>Assistant</h3></div>
+    <div class="chat-body">
+      <ul class="conversation">
+        <li class="msg me"><span class="sr">You:</span><p class="bubble">What is due this week?</p></li>
+        <li class="msg bot"><span class="avatar"><svg class="ic " aria-hidden="true"><use href="#i-spark"/></svg></span><div class="stack"><span class="sr">Assistant:</span><p class="bubble">You have two tasks this week: renew the library card on Sunday and book the<span class="caret"></span></p></div></li>
+        <li class="msg me"><span class="sr">You:</span><p class="bubble">And next week?</p></li>
+        <li class="msg bot"><span class="avatar"><svg class="ic " aria-hidden="true"><use href="#i-spark"/></svg></span><div class="stack"><span class="sr">Assistant:</span><p class="thinking">Thinking…</p></div></li>
+      </ul>
+    </div>
+  </div>
+  <div class="window state empty">
+    <svg class="drawing" viewBox="0 0 160 110" aria-hidden="true"><ellipse class="d-shade" cx="80" cy="98" rx="58" ry="7"/><rect class="d-sheet" x="42" y="14" width="76" height="82" rx="8"/><path class="d-line" d="M56 36h48M56 52h48M56 68h28"/><circle class="d-badge" cx="112" cy="76" r="18"/><path class="d-tick" d="M104 76l6 6 11-12"/></svg>
+    <p class="lead">Nothing due today</p>
+    <p class="muted">Enjoy the quiet, or add something for later.</p>
+    <button class="btn primary"><svg class="ic " aria-hidden="true"><use href="#i-plus"/></svg>Add task</button>
+  </div>
+  <div class="window state loading" aria-label="Loading tasks">
+    <div class="skel-row"><i class="skel round"></i><div><i class="skel" style="width:62%"></i><i class="skel short"></i></div></div><div class="skel-row"><i class="skel round"></i><div><i class="skel" style="width:48%"></i><i class="skel short"></i></div></div><div class="skel-row"><i class="skel round"></i><div><i class="skel" style="width:74%"></i><i class="skel short"></i></div></div><div class="skel-row"><i class="skel round"></i><div><i class="skel" style="width:55%"></i><i class="skel short"></i></div></div>
+  </div>
+</div>
+</section>
+
+<section class="scene" data-scene="motion">
+  <h2>Motion</h2>
+<div class="motion">
+  <p>Motion behaves like pen and paper: ink is drawn, sheets are laid down. Short, flat, no bounce.</p>
+  <dl>
+    <dt>Completing a task</dt><dd>The tick is drawn like a pen stroke, a strike runs across the title and the line fades, all within 250 ms.</dd>
+    <dt>Rows</dt><dd>The paper darkens a shade in 120 ms; actions appear in the margin.</dd>
+    <dt>Messages</dt><dd>New entries settle up 8 px and fade in over 260 ms.</dd>
+    <dt>Panels and views</dt><dd>The slide-over is a page drawn across from the left, 260 ms; views cross-fade like a turned leaf.</dd>
+    <dt>Dialog</dt><dd>Laid on top with a 10 px lift, its hard offset shadow arriving with it.</dd>
+    <dt>Waiting</dt><dd>An ink wash passes over “Thinking…”; placeholders are faint ruled lines that shimmer.</dd>
+    <dt>Reduced motion</dt><dd>Every animation and transition drops to under 1 ms; views swap without a cross-fade and the caret and shimmers stand still.</dd>
+  </dl>
+</div>
+</section>
+</main>
+<footer>Phu Nguyen — HCMC, VN</footer>
+</div>
+</body>
+</html>
