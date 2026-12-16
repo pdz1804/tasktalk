@@ -306,3 +306,73 @@ describe('account menu', () => {
     expect(router.state.location.pathname).toBe('/')
   })
 })
+
+describe('moving between views', () => {
+  const me = () => fakeFetch({ 'GET /api/me': signedIn() })
+  const twoViews = {
+    './features/fake/index.ts': {
+      ...fakeFeature,
+      routes: [...fakeFeature.routes!, { path: '/later', element: <h1>Later page</h1> }],
+    },
+  }
+
+  /** What a browser with view transitions does, without the picture. jsdom has none. */
+  function stubViewTransitions() {
+    const start = vi.fn((update: () => Promise<void>) => {
+      const done = Promise.resolve().then(update)
+      return { ready: done, finished: done, updateCallbackDone: done }
+    })
+    Object.assign(document, { startViewTransition: start })
+    return start
+  }
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'startViewTransition')
+  })
+
+  async function start() {
+    const app = renderApp({ features: twoViews, fetch: me() })
+    await screen.findByRole('heading', { name: 'Tasks page' })
+    return app
+  }
+
+  it('cross-fades to another view, which is on the page once the move is over', async () => {
+    const transition = stubViewTransitions()
+    const { router } = await start()
+
+    await act(() => router.navigate('/later'))
+
+    expect(transition).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('heading', { name: 'Later page' })).toBeInTheDocument()
+  })
+
+  it('does not fade when only the query of the view shown changes', async () => {
+    const transition = stubViewTransitions()
+    const { router } = await start()
+
+    await act(() => router.navigate('/?q=milk'))
+    await act(() => router.navigate({ search: '?q=bread' }))
+
+    expect(transition).not.toHaveBeenCalled()
+    expect(router.state.location.search).toBe('?q=bread')
+  })
+
+  it('just changes the view where the browser cannot cross-fade', async () => {
+    expect('startViewTransition' in document).toBe(false)
+    const { router } = await start()
+
+    await act(() => router.navigate('/later'))
+
+    expect(screen.getByRole('heading', { name: 'Later page' })).toBeInTheDocument()
+  })
+
+  it('does not cross-fade when the device asks for less motion', async () => {
+    stubMatchMedia({ reducedMotion: true })
+    const transition = stubViewTransitions()
+    const { router } = await start()
+
+    await act(() => router.navigate('/later'))
+
+    expect(transition).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { name: 'Later page' })).toBeInTheDocument()
+  })
+})
