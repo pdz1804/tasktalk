@@ -1,0 +1,156 @@
+import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
+import { createProjectInputSchema } from '../../../shared/projects.ts'
+import type { Project } from '../../../shared/projects.ts'
+import { ErrorState } from '../../components/empty-state.tsx'
+import { Button } from '../../components/ui/button.tsx'
+import { Dialog, DialogContent } from '../../components/ui/dialog.tsx'
+import { Input } from '../../components/ui/input.tsx'
+import { api, unwrap } from '../../lib/api.ts'
+import type { DialogRequest } from '../../lib/dialog-bus.ts'
+import { closeRequest, isNotFound, useGone, useSaved } from './close.ts'
+import { ConfirmDialog } from './confirm-dialog.tsx'
+import { useProjects } from './data.ts'
+import { Field, FormError } from './field.tsx'
+import { schemaErrors, serverErrors } from './form-errors.ts'
+import type { FormErrors } from './form-errors.ts'
+import { LoadingFields } from './loading.tsx'
+import { useSubmit } from './use-submit.ts'
+
+type ProjectRequest = Extract<DialogRequest, { kind: 'project' }>
+type ExistingRequest = Extract<ProjectRequest, { mode: 'rename' | 'delete' }>
+
+const titles = { create: 'New project', rename: 'Rename project', delete: 'Delete project' }
+
+function NameForm({
+  request,
+  project,
+}: {
+  request: ProjectRequest
+  /** The project being renamed; none when creating one. */
+  project?: Project
+}) {
+  const saved = useSaved(request)
+  const gone = useGone(request)
+  const { pending, run } = useSubmit()
+  const [initialName] = useState(project?.name ?? '')
+  const [name, setName] = useState(initialName)
+  const [errors, setErrors] = useState<FormErrors>({})
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    const parsed = createProjectInputSchema.safeParse({ name })
+    if (!parsed.success) return setErrors(schemaErrors(parsed.error, ['name']))
+    if (project && parsed.data.name === initialName) return closeRequest(request)
+    void run(async () => {
+      setErrors({})
+      try {
+        await unwrap(
+          project
+            ? await api.api.projects[':id'].$patch({
+                param: { id: project.id },
+                json: parsed.data,
+              })
+            : await api.api.projects.$post({ json: parsed.data }),
+        )
+        saved()
+      } catch (error) {
+        if (project && isNotFound(error)) return gone('Project')
+        setErrors(serverErrors(error, ['name']))
+      }
+    })
+  }
+
+  return (
+    <form noValidate onSubmit={submit} className="flex flex-col gap-3">
+      <Field label="Name" error={errors.name}>
+        {(control) => (
+          <Input
+            {...control}
+            value={name}
+            autoComplete="off"
+            onChange={(event) => setName(event.target.value)}
+          />
+        )}
+      </Field>
+      <FormError message={errors.form} />
+      <div className="flex justify-end gap-2">
+        <Button onClick={() => closeRequest(request)}>Cancel</Button>
+        <Button type="submit" variant="primary" disabled={pending}>
+          {project ? 'Save' : 'Create'}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+/** Renaming and deleting start by finding the project, which may be the Inbox or already gone. */
+function ExistingProject({ request }: { request: ExistingRequest }) {
+  const projects = useProjects()
+  const saved = useSaved(request)
+  const gone = useGone(request)
+  const project = projects.data?.find((item) => item.id === request.projectId)
+  const missing = !project && projects.isSuccess && !projects.isFetching
+  const close = () => closeRequest(request)
+
+  useEffect(() => {
+    if (missing) gone('Project')
+  }, [missing, gone])
+
+  if (project && !project.isInbox && request.mode === 'delete') {
+    return (
+      <ConfirmDialog
+        title={`Delete "${project.name}"?`}
+        description="Its tasks move to the Inbox. No task is deleted."
+        confirmLabel="Delete project"
+        destructive
+        onCancel={close}
+        onConfirm={async () => {
+          try {
+            await unwrap(await api.api.projects[':id'].$delete({ param: { id: project.id } }))
+          } catch (error) {
+            if (isNotFound(error)) return gone('Project')
+            throw error
+          }
+          saved()
+        }}
+      />
+    )
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && close()}>
+      <DialogContent title={titles[request.mode]}>
+        {project?.isInbox ? (
+          <>
+            <p>The Inbox cannot be {request.mode === 'rename' ? 'renamed' : 'deleted'}.</p>
+            <div className="mt-3 flex justify-end">
+              <Button onClick={close}>OK</Button>
+            </div>
+          </>
+        ) : project ? (
+          <NameForm request={request} project={project} />
+        ) : projects.isError ? (
+          <ErrorState
+            title="Could not load the project"
+            description={projects.error.message}
+            onRetry={() => void projects.refetch()}
+          />
+        ) : (
+          <LoadingFields />
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+export function ProjectDialog({ request }: { request: ProjectRequest }) {
+  if (request.mode !== 'create') return <ExistingProject request={request} />
+  return (
+    <Dialog open onOpenChange={(open) => !open && closeRequest(request)}>
+      <DialogContent title={titles.create}>
+        <NameForm request={request} />
+      </DialogContent>
+    </Dialog>
+  )
+}
