@@ -2,17 +2,22 @@
 //
 // How a delete is approved (the browser side is built on exactly this; verified against ai 7.1.7):
 //
-// 1. The browser posts `{ messages, today }`. `messages` is the whole `useChat` list of UI
-//    messages; `today` is the browser's local date `YYYY-MM-DD`. Nothing else is read.
+// 1. The browser posts a JSON body with `messages` (the whole `useChat` list of UI messages) and
+//    `today` (its local date, `YYYY-MM-DD`); other keys are ignored. `useChat` adds `id`,
+//    `trigger` and `messageId` itself, and the date is added by the transport, which resolves
+//    `body` for every request, the automatic one after an approval included:
+//      new DefaultChatTransport({ api: '/api/chat', body: () => ({ today: localDate() }) })
+//    The `api` default of that transport is `/api/chat`, the path this route is mounted at.
 // 2. When the model calls `deleteTask`, the server does NOT run it. The stream carries
 //    `tool-input-available` and then `tool-approval-request { approvalId, toolCallId, reason,
 //    signature }`, and ends. `reason` reads `Delete '<title>'?`. In `useChat` the tool part of the
 //    assistant message is then `type: 'tool-deleteTask'`, `state: 'approval-requested'`,
 //    `input: { id }`, `approval: { id, requestReason, signature }`.
 // 3. The person chooses. The browser calls `addToolApprovalResponse({ id: approval.id, approved })`
-//    (`approved: true` for Delete, `false` for Keep). The part becomes `state: 'approval-responded'`.
-//    With `sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses` the hook
-//    then posts all messages again, and the server continues the SAME assistant message. Until the
+//    (`approved: true` for Delete, `false` for Keep; `reason?` is optional). The part becomes
+//    `state: 'approval-responded'`. With `sendAutomaticallyWhen:
+//    lastAssistantMessageIsCompleteWithApprovalResponses` (both exported by `ai`) the hook then
+//    posts all messages again, and the server continues the SAME assistant message. Until the
 //    person answers, nothing is posted, so nothing is deleted.
 // 4. On that request the SDK checks the signature of the approval request (an HMAC made from the
 //    session secret, so the browser cannot forge one), then runs the tool only for `approved:
@@ -23,7 +28,7 @@
 //    unsigned approval makes the stream fail with the one readable error and deletes nothing.
 //
 // Errors: a refusal before streaming is the usual JSON error body (400, 413, 429, 503). A failure
-// while streaming (provider down, wrong key, no answer within 60 seconds, a broken answer) is one
+// while streaming (provider down, wrong key, no output for 60 seconds, a broken answer) is one
 // stream `error` part whose `errorText` is the fixed sentence `MODEL_ERROR_TEXT`: show it as it is,
 // with "Try again". It never holds provider text, a key or a stack trace.
 
@@ -156,10 +161,11 @@ export function createChatRoutes(
         const deadline = new AbortController()
         let timedOut = false
         let gone = false
-        const timer = setTimeout(() => {
+        const stop = () => {
           timedOut = true
           deadline.abort()
-        }, timeoutMs)
+        }
+        let timer = setTimeout(stop, timeoutMs)
         c.req.raw.signal.addEventListener('abort', () => clearTimeout(timer), { once: true })
 
         const result = streamText({
@@ -197,6 +203,11 @@ export function createChatRoutes(
           // A browser that closed the connection makes the SDK complain about a closed stream:
           // that is not a model failure, so it is neither logged nor kept running.
           onFailure: (error) => (gone ? MODEL_ERROR_TEXT : modelErrorText(error)),
+          // The deadline is for silence: every chunk of an answer that is still coming starts it again.
+          onActivity: () => {
+            clearTimeout(timer)
+            timer = setTimeout(stop, timeoutMs)
+          },
           onEnd: () => clearTimeout(timer),
           onCancel: () => {
             gone = true
@@ -255,6 +266,8 @@ interface FailureReporting {
   timedOut: () => boolean
   /** Logs the failure and returns the text the person sees. */
   onFailure: (error: unknown) => string
+  /** A chunk arrived, so the model is not silent. */
+  onActivity: () => void
   onEnd: () => void
   /** The browser went away before the stream ended. */
   onCancel: () => void
@@ -268,7 +281,7 @@ interface FailureReporting {
  */
 function reportFailures(
   source: ReadableStream<UIMessageChunk>,
-  { timedOut, onFailure, onEnd, onCancel }: FailureReporting,
+  { timedOut, onFailure, onActivity, onEnd, onCancel }: FailureReporting,
 ): ReadableStream<UIMessageChunk> {
   const reader = source.getReader()
   const failure = (error: unknown): UIMessageChunk => ({
@@ -279,6 +292,7 @@ function reportFailures(
     async pull(controller) {
       try {
         const { done, value } = await reader.read()
+        if (!done) onActivity()
         if (done) {
           onEnd()
           controller.close()

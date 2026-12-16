@@ -109,6 +109,40 @@ describe('when the model fails', () => {
     expect(logged[0]?.message).toBe('MODEL_ERROR')
   })
 
+  it('does not stop an answer that keeps coming, however long it takes in all', async () => {
+    const steady = new MockLanguageModelV4({
+      doStream: async () => ({
+        stream: simulateReadableStream({
+          chunks: [
+            { type: 'stream-start' as const, warnings: [] },
+            { type: 'text-start' as const, id: 't' },
+            ...Array.from({ length: 12 }, () => ({
+              type: 'text-delta' as const,
+              id: 't',
+              delta: 'word ',
+            })),
+            { type: 'text-end' as const, id: 't' },
+            {
+              type: 'finish' as const,
+              finishReason: { unified: 'stop' as const, raw: 'stop' },
+              usage: {
+                inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+                outputTokens: { total: 1, text: 1, reasoning: 0 },
+              },
+            },
+          ],
+          chunkDelayInMs: 25,
+        }),
+      }),
+    })
+    // 12 chunks at 25 ms take about 300 ms, far more than the 120 ms of silence allowed.
+    const response = await send(chatApp(database, providing(steady), { log, timeoutMs: 120 }))
+    const chunks = await readChunks(response)
+    expect(chunksOfType(chunks, 'error')).toEqual([])
+    expect(chunksOfType(chunks, 'text-delta')).toHaveLength(12)
+    expect(logged).toEqual([])
+  })
+
   it('keeps the changes of earlier steps and their receipts when a later step fails', async () => {
     const model = modelOf(
       toolCallStep({ name: 'createTask', input: { title: 'Saved before the failure' } }),

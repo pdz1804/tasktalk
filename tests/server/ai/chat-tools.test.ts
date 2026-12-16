@@ -184,6 +184,25 @@ describe('createTask', () => {
     expect(snapshot(database)).toEqual(before)
   })
 
+  it('refuses a value outside an enum, for create and for update, and changes nothing', async () => {
+    const task = services.createTask(database, a.id, { title: 'Keep' })
+    const before = snapshot(database)
+    for (const [name, input] of [
+      ['createTask', { title: 'New', priority: 'extreme' }],
+      ['updateTask', { id: task.id, priority: 'extreme' }],
+      ['listTasks', { status: 'finished' }],
+    ] as const) {
+      const model = modelOf(toolCallStep({ name, input }), textStep('done'))
+      const response = await post(chatApp(database, providing(model)), [userMessage('go')], {
+        user: a.id,
+      })
+      const chunks = await readChunks(response)
+      expect(chunksOfType(chunks, 'tool-input-error')).toHaveLength(1)
+      expect(chunksOfType(chunks, 'tool-output-available')).toHaveLength(0)
+    }
+    expect(snapshot(database)).toEqual(before)
+  })
+
   it('refuses invalid arguments before any service runs, and the model may try again', async () => {
     const model = modelOf(
       toolCallStep({ name: 'createTask', input: { title: 'x'.repeat(201) } }),
