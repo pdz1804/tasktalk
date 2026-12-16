@@ -76,7 +76,7 @@ These are required. The first two come from spec 0002, story 4, which the mockup
 
 | # | Fix | Why |
 |---|---|---|
-| 1 | Assistant replies are bubbles again, on `raised` with a `line` border and `--radius`. The prose inside may stay in the display serif | Story 4: "messages are bubbles with an assistant avatar". The mockup sets the reply as bare text |
+| 1 | Assistant replies are bubbles again, on `raised` with a `line` border and `--paper-radius` (utility `rounded-control`). The prose inside may stay in the display serif | Story 4: "messages are bubbles with an assistant avatar". The mockup sets the reply as bare text |
 | 2 | Each action receipt is a card with its own icon, on `raised` with a `line` border, not a hairline row | Story 4: "each action is a card with its own icon" |
 | 3 | Sans text is Geist. The display serif is Newsreader, self-hosted, including its italic file. Dates and counts stay in Geist Mono with `tabular-nums`, through the existing `.tabular` class | The mockup used Segoe UI and Palatino, which only Windows has. Its `--font-mono` points at the serif, which loses aligned figures |
 | 4 | Due dates are upright Geist Mono, not italic serif. Overdue dates keep `danger` | Italic serif at 12 px was the slowest text to read in the mockup |
@@ -89,5 +89,5 @@ These are required. The first two come from spec 0002, story 4, which the mockup
 ## What to borrow
 
 - **From C:** tabular mono for every date and count (fix 3), and C's tighter desktop row padding (about 8 px top and bottom), so B keeps more rows on screen at 1280 px.
-- **From A and C:** the boxed receipts and bubbles of the shared base (fixes 1 and 2), styled with B's tokens: square corners of `--radius` and hairline borders, no shadows.
+- **From A and C:** the boxed receipts and bubbles of the shared base (fixes 1 and 2), styled with B's tokens: square corners of `--paper-radius` (utility `rounded-control`) and hairline borders, no shadows.
 - **Not borrowed:** A's glass and gradients, and C's glow. Both fight the flat paper idea and would add token kinds that B does not need.

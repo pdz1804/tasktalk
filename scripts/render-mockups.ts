@@ -14,6 +14,12 @@ const OUT_DIR = join(tmpdir(), 'tasktalk-mockups')
 const WIDTHS = [360, 768, 1280]
 const THEMES = ['light', 'dark'] as const
 
+/** A `file:` URL that names a host is read over the network. */
+function isRemoteFile(url: string): boolean {
+  const { protocol, host, pathname } = new URL(url)
+  return protocol === 'file:' && (host !== '' || pathname.startsWith('//'))
+}
+
 async function render(
   browser: Browser,
   file: string,
@@ -32,6 +38,15 @@ async function render(
       if (url.startsWith('file:') || url.startsWith('data:')) return route.continue()
       problems.push(`${name}: network request to ${url}`)
       return route.abort()
+    })
+    // `route` sees neither WebSockets nor files; a routed socket never reaches its server.
+    await context.routeWebSocket(/.*/, (socket) => {
+      problems.push(`${name}: WebSocket to ${socket.url()}`)
+    })
+    context.on('request', (request) => {
+      if (isRemoteFile(request.url())) {
+        problems.push(`${name}: network request to ${request.url()}`)
+      }
     })
     const page = await context.newPage()
     page.on('pageerror', (error) => problems.push(`${name}: ${error.message}`))
@@ -55,6 +70,8 @@ async function render(
         animations: 'disabled',
       })
     }
+    // Room for a request that a page puts off until after it has loaded.
+    await page.waitForTimeout(500)
   } finally {
     await context.close()
   }
