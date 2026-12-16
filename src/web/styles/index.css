@@ -42,10 +42,6 @@
   --radius-panel: var(--paper-radius-lg);
   --radius-check: var(--check-radius);
 
-  /* A bare `transition-*` utility runs at the app's pace. */
-  --default-transition-duration: var(--dur-fast);
-  --default-transition-timing-function: var(--ease-settle);
-
   /* Ink is drawn and sheets are laid down: short and flat, without a bounce. */
   --animate-draw: draw var(--dur-done) var(--ease-settle) backwards;
   --animate-rise: rise var(--dur-med) var(--ease-settle) backwards;
@@ -203,7 +199,8 @@
     opacity: 1;
   }
 
-  /* Thin, pen-like icon lines; a stroke utility on one icon still wins. */
+  /* Thin, pen-like icon lines; a stroke utility on one icon still wins, a `strokeWidth` prop
+     does not. */
   .lucide {
     stroke-width: var(--stroke);
   }

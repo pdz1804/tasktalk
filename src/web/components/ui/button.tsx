@@ -6,7 +6,7 @@ import { cn } from '../../lib/cn.ts'
 
 // 40 px tall on a phone for touch, a tighter 32 px with a mouse.
 export const buttonStyles = cva(
-  'inline-flex shrink-0 items-center justify-center gap-2 rounded-control font-semibold whitespace-nowrap transition select-none active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 text-base md:text-sm',
+  'inline-flex shrink-0 items-center justify-center gap-2 rounded-control font-semibold whitespace-nowrap transition duration-(--dur-fast) ease-(--ease-settle) select-none active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 text-base md:text-sm',
   {
     variants: {
       variant: {

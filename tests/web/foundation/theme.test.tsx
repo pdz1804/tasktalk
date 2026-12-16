@@ -202,8 +202,16 @@ describe('shape and motion tokens', () => {
     expect(parseFloat(values.get('dur-done')!)).toBeLessThanOrEqual(250)
   })
 
-  it('leaves the names Tailwind defines to Tailwind', () => {
-    expect(css).not.toMatch(/--(radius|radius-lg|shadow|shadow-lg|ease-out)\s*:/)
+  it('leaves the names Tailwind defines to Tailwind, so its utilities keep their meaning', () => {
+    const names = (sheet: string) =>
+      new Set([...sheet.matchAll(/^\s*(--[\w-]+):/gm)].map((match) => match[1]!))
+    const theirs = names(
+      readFileSync(createRequire(import.meta.url).resolve('tailwindcss/theme.css'), 'utf8'),
+    )
+    expect(theirs).toContain('--radius-lg')
+    // The two faces the app sets on purpose.
+    const shared = [...names(css)].filter((name) => theirs.has(name))
+    expect(shared).toEqual(['--font-sans', '--font-mono'])
   })
 
   it('cuts every animation and transition to under 1 ms when less motion is asked for', () => {
