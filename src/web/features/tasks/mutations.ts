@@ -92,6 +92,7 @@ export function useDeleteLabel() {
       // Already gone is what the person wanted.
       if (!isNotFound(error)) throw error
     }
-    await invalidateAll(client)
+    // Not awaited: the caller leaves the label's page before the refreshed list says it is gone.
+    void invalidateAll(client)
   }
 }

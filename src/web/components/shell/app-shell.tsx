@@ -1,7 +1,7 @@
 import { ListChecks, Menu, MessageSquare, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
-import { Outlet } from 'react-router'
+import { Outlet, useLocation } from 'react-router'
 import { useMediaQuery } from '../../lib/use-media-query.ts'
 import { cn } from '../../lib/cn.ts'
 import { useRegistry } from '../../registry.ts'
@@ -54,6 +54,16 @@ export function AppShell() {
   const menuPanel = useRef<HTMLElement>(null)
   const chatRef = useRef<HTMLElement>(null)
   const ChatPanel = chatPanel
+
+  // Going somewhere else puts the slide-overs away, or they would stay over the page just asked for.
+  // Adjusted during the render, so the new page is never painted behind an open panel.
+  const { pathname } = useLocation()
+  const [shownPath, setShownPath] = useState(pathname)
+  if (pathname !== shownPath) {
+    setShownPath(pathname)
+    setMenuOpen(false)
+    setChatOpen(false)
+  }
 
   // A panel only slides over the page below the width where it has a pane of its own. Everything
   // behind an open panel is inert, so Tab cannot leave it and a click on it does nothing.
