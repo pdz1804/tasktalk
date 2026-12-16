@@ -233,6 +233,8 @@ export function TaskForm({
             {(control) => (
               <Select
                 {...control}
+                // A fieldset does not stop this list from opening.
+                disabled={pending}
                 options={priorityOptions}
                 value={priority}
                 onValueChange={(value) => setPriority(value as Priority)}
@@ -248,7 +250,7 @@ export function TaskForm({
               className="[&>span:first-child]:min-w-0 [&>span:first-child]:truncate"
               options={(projects.data ?? []).map((item) => ({ value: item.id, label: item.name }))}
               value={projectId ?? inboxId ?? ''}
-              disabled={!projects.data}
+              disabled={pending || !projects.data}
               onValueChange={setProjectId}
             />
           )}

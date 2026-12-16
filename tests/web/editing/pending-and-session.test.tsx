@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { dialogBus } from '../../../src/web/lib/dialog-bus.ts'
 import type { DialogRequest } from '../../../src/web/lib/dialog-bus.ts'
@@ -75,6 +75,22 @@ describe('a save that is still out', () => {
       controls.forEach((control) => expect(control).toBeDisabled())
     },
   )
+})
+
+describe('the lists of a task that is being saved', () => {
+  // A browser sends the pointer to a list's button even inside a switched-off fieldset, and the
+  // list opens on it; a simulated click would not get that far.
+  it.each(['Priority', 'Project'])('does not open %s', async (name) => {
+    await submitAndWait(edit, 'PATCH /api/tasks/t1', 'Title', 'Save')
+
+    fireEvent.pointerDown(screen.getByRole('combobox', { name }), {
+      button: 0,
+      ctrlKey: false,
+      pointerType: 'mouse',
+    })
+
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
 })
 
 const deletions: [string, DialogRequest, string, string, (t: Setup) => Promise<void>][] = [
