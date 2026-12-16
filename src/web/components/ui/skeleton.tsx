@@ -8,7 +8,7 @@ export function Skeleton({ className, ...props }: ComponentProps<'div'>) {
       aria-hidden
       className={cn(
         'animate-shimmer rounded-control bg-[length:220%_100%]',
-        'bg-[linear-gradient(100deg,color-mix(in_srgb,var(--control)_30%,transparent)_35%,color-mix(in_srgb,var(--control)_14%,transparent)_50%,color-mix(in_srgb,var(--control)_30%,transparent)_65%)]',
+        'bg-[linear-gradient(100deg,color-mix(in_srgb,var(--control)_18%,transparent)_35%,color-mix(in_srgb,var(--control)_8%,transparent)_50%,color-mix(in_srgb,var(--control)_18%,transparent)_65%)]',
         className,
       )}
       {...props}

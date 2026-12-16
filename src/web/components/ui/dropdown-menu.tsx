@@ -8,7 +8,7 @@ export const DropdownMenuTrigger = MenuPrimitive.Trigger
 export const DropdownMenuRadioGroup = MenuPrimitive.RadioGroup
 
 const itemStyles =
-  'relative flex h-10 cursor-pointer items-center gap-2 rounded-control px-2 text-base outline-none select-none data-[disabled]:opacity-50 data-[highlighted]:bg-hover md:h-8 md:text-sm'
+  'relative flex h-10 cursor-pointer items-center gap-2 rounded-control px-2 text-base outline-none select-none data-[disabled]:opacity-50 data-[highlighted]:bg-hover data-[highlighted]:shadow-[inset_0_0_0_2px_var(--accent)] md:h-8 md:text-sm'
 
 export function DropdownMenuContent({
   className,

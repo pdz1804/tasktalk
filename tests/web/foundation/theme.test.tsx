@@ -162,18 +162,17 @@ const textPairs = [
   ['fg', 'accent-soft'],
   ['fg-muted', 'accent-soft'],
   ['accent', 'accent-soft'],
+  ['danger', 'accent-soft'],
   ['fg', 'danger-soft'],
   ['danger', 'danger-soft'],
 ] as const
 
-// Control borders, the focus ring and the priority dots.
-const controlPairs = onSurfaces([
-  'control',
-  'accent',
-  'priority-urgent',
-  'priority-high',
-  'priority-medium',
-])
+// Control borders, the focus ring and the priority dots. A highlighted row is accent-soft.
+const marks = ['control', 'priority-urgent', 'priority-high', 'priority-medium']
+const controlPairs = [
+  ...onSurfaces([...marks, 'accent']),
+  ...marks.map((mark) => [mark, 'accent-soft'] as const),
+]
 
 describe.each([':root', '.dark'] as const)('contrast of the %s tokens', (selector) => {
   const values = tokens(selector)
@@ -216,9 +215,18 @@ describe('shape and motion tokens', () => {
 
   it('cuts every animation and transition to under 1 ms when less motion is asked for', () => {
     const reduced = css.split('@media (prefers-reduced-motion: reduce)')[1] ?? ''
+    // The rule has to reach every element, not just name the durations.
+    expect(reduced).toMatch(/^\s*\{\s*\*,\s*\*::before,\s*\*::after[,\s]/)
     for (const property of ['animation-duration', 'transition-duration']) {
       const value = new RegExp(`${property}: ([\\d.]+)ms !important`).exec(reduced)?.[1]
       expect(Number(value), property).toBeLessThan(1)
+    }
+    for (const declaration of [
+      'animation-iteration-count: 1',
+      'animation-delay: 0s',
+      'transition-delay: 0s',
+    ]) {
+      expect(reduced).toContain(`${declaration} !important`)
     }
   })
 })

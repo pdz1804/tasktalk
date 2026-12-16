@@ -68,7 +68,7 @@ export function Select({
               <SelectPrimitive.Item
                 key={option.value}
                 value={option.value}
-                className="relative flex h-10 cursor-pointer items-center rounded-control pr-3 pl-8 text-base outline-none select-none data-[highlighted]:bg-hover md:h-8 md:text-sm"
+                className="relative flex h-10 cursor-pointer items-center rounded-control pr-3 pl-8 text-base outline-none select-none data-[highlighted]:bg-hover data-[highlighted]:shadow-[inset_0_0_0_2px_var(--accent)] md:h-8 md:text-sm"
               >
                 <SelectPrimitive.ItemIndicator className="absolute left-2">
                   <Check className="size-4 text-accent" aria-hidden />

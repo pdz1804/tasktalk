@@ -128,6 +128,35 @@ describe('Checkbox', () => {
   })
 })
 
+describe('Checkbox tick', () => {
+  const draws = () =>
+    screen.getByRole('checkbox').querySelector('svg')?.classList.contains('[&_path]:animate-draw')
+
+  it('stands still on a box that appears already ticked, and is drawn when ticked again', async () => {
+    const user = userEvent.setup()
+    render(<Checkbox aria-label="Done" defaultChecked />)
+    expect(draws()).toBe(false)
+    await user.click(screen.getByRole('checkbox'))
+    await user.click(screen.getByRole('checkbox'))
+    expect(draws()).toBe(true)
+  })
+
+  it('is drawn when a click ticks the box', async () => {
+    const user = userEvent.setup()
+    render(<Checkbox aria-label="Done" />)
+    await user.click(screen.getByRole('checkbox'))
+    expect(draws()).toBe(true)
+  })
+
+  it('is drawn when the box is ticked from outside, and not when it was ticked at first', () => {
+    const { rerender } = render(<Checkbox aria-label="Done" checked />)
+    expect(draws()).toBe(false)
+    rerender(<Checkbox aria-label="Done" checked={false} />)
+    rerender(<Checkbox aria-label="Done" checked />)
+    expect(draws()).toBe(true)
+  })
+})
+
 describe('Select', () => {
   const options = [
     { value: 'low', label: 'Low' },
@@ -155,7 +184,12 @@ describe('Select', () => {
         .getAllByRole('option')
         .map((o) => o.textContent),
     ).toEqual(['Low', 'High'])
-    await user.keyboard('{ArrowDown}{Enter}')
+    await user.keyboard('{ArrowDown}')
+    const marked = within(list).getByRole('option', { name: 'High' })
+    expect(marked).toHaveAttribute('data-highlighted')
+    // The shade alone is too faint to show where the keyboard is.
+    expect(marked).toHaveClass('data-[highlighted]:shadow-[inset_0_0_0_2px_var(--accent)]')
+    await user.keyboard('{Enter}')
     expect(onValueChange).toHaveBeenCalledWith('high')
     await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull())
     expect(trigger).toHaveFocus()
@@ -345,7 +379,11 @@ describe('DropdownMenu', () => {
     expect(within(menu).getAllByRole('menuitem')).toHaveLength(2)
     await expectPieceAccessible(document.body)
 
-    await user.keyboard('{ArrowDown}{ArrowDown}{Enter}')
+    await user.keyboard('{ArrowDown}')
+    const marked = within(menu).getByRole('menuitem', { name: 'Delete' })
+    expect(marked).toHaveAttribute('data-highlighted')
+    expect(marked).toHaveClass('data-[highlighted]:shadow-[inset_0_0_0_2px_var(--accent)]')
+    await user.keyboard('{Enter}')
     expect(onSelect).toHaveBeenCalledTimes(1)
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
     expect(trigger).toHaveFocus()
