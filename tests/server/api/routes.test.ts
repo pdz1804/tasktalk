@@ -56,6 +56,18 @@ describe('projects', () => {
     expect(snapshot(t.database)).toEqual(before)
   })
 
+  it('refuses a bad or used name on rename', async () => {
+    await ann.createProject('Home')
+    const work = await ann.createProject('Work')
+    const before = snapshot(t.database)
+    const rename = (name: string) => ann.send('PATCH', `/projects/${work.id}`, { body: { name } })
+
+    await expectError(await rename(''), 400, 'VALIDATION_ERROR')
+    await expectError(await rename('a'.repeat(61)), 400, 'VALIDATION_ERROR')
+    await expectError(await rename('home'), 409, 'CONFLICT')
+    expect(snapshot(t.database)).toEqual(before)
+  })
+
   it('refuses the 51st project', async () => {
     for (let n = 1; n <= 50; n += 1) await ann.createProject(`Project ${n}`)
     const response = await ann.send('POST', '/projects', { body: { name: 'One more' } })
@@ -153,6 +165,23 @@ describe('labels', () => {
     expect((await ann.send('DELETE', `/labels/${label!.id}`)).status).toBe(204)
     expect(await (await ann.send('GET', '/labels')).json()).toEqual([])
     expect(await ann.titles()).toEqual(['Ring'])
+  })
+})
+
+describe('the label limit', () => {
+  it('refuses a new label on create and on change, and writes nothing', async () => {
+    for (let n = 0; n < 20; n += 1) {
+      const names = [1, 2, 3, 4, 5].map((i) => `label ${n}-${i}`)
+      await ann.createTask({ title: `Task ${n}`, labels: names })
+    }
+    const task = await ann.createTask({ title: 'Plain' })
+    const before = snapshot(t.database)
+    const body = { title: 'One more', labels: ['the 101st'] }
+
+    await expectError(await ann.send('POST', '/tasks', { body }), 409, 'LIMIT_REACHED')
+    const changed = await ann.send('PATCH', `/tasks/${task.id}`, { body })
+    await expectError(changed, 409, 'LIMIT_REACHED')
+    expect(snapshot(t.database)).toEqual(before)
   })
 })
 

@@ -1,6 +1,6 @@
 // Files are read here and not with `serveStatic` of `@hono/node-server`: with that module imported,
 // `tsx watch` never starts the server when its stdin is a pipe, which is how `npm run dev` runs it
-// (seen with Node 24.2.0 on Windows).
+// (seen with Node 24.2.0 on Windows, which is older than `engines` allows).
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
