@@ -46,6 +46,12 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
+      # The checkout fetches every branch. Bot branches (for example dependabot) are not part of
+      # this repo's own history and their commits carry the bot's own address in a trailer, which
+      # must not fail the scan. Dropping their remote-tracking refs keeps the scan on main, the
+      # tags and the pull request.
+      - name: Leave bot branches out of the history scan
+        run: git for-each-ref --format='%(refname)' refs/remotes/origin/dependabot | xargs -r -n1 git update-ref -d
       - name: Nothing private in the files or the history
         run: node .harness/scripts/pdz.mjs private-check --all --history
       - name: Repo standard
