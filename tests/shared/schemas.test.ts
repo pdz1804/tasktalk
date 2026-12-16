@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { z } from 'zod'
 import { signInInputSchema, signUpInputSchema } from '../../src/shared/auth.ts'
 import {
   completeTaskToolInputSchema,
+  deleteTaskToolInputSchema,
+  listProjectsToolInputSchema,
   createTaskToolInputSchema,
   listTasksToolInputSchema,
   updateTaskToolInputSchema,
@@ -190,5 +193,21 @@ describe('chat tool inputs', () => {
     expect(parsed).toMatchObject({ status: 'open', limit: 20 })
     expect(listTasksToolInputSchema.safeParse({ limit: 51 }).success).toBe(false)
     expect(listTasksToolInputSchema.safeParse({ search: 'x'.repeat(101) }).success).toBe(false)
+  })
+})
+
+describe('chat tool inputs as JSON Schema', () => {
+  // The AI SDK turns each input schema into JSON Schema for the model; a shape that cannot be
+  // written that way would fail only when the chat starts.
+  it.each([
+    ['listProjects', listProjectsToolInputSchema],
+    ['listTasks', listTasksToolInputSchema],
+    ['createTask', createTaskToolInputSchema],
+    ['updateTask', updateTaskToolInputSchema],
+    ['completeTask', completeTaskToolInputSchema],
+    ['deleteTask', deleteTaskToolInputSchema],
+  ])('%s converts', (_name, schema) => {
+    const json = z.toJSONSchema(schema, { io: 'input' })
+    expect(json.type).toBe('object')
   })
 })
