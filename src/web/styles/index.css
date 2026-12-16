@@ -1,0 +1,133 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
+
+/* The theme is a class on <html>, set before the first paint by index.html and kept by the theme provider. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, 'SFMono-Regular', monospace;
+}
+
+/* Utilities read the semantic names; the values below swap with the theme. */
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-panel: var(--panel);
+  --color-raised: var(--raised);
+  --color-hover: var(--hover);
+  --color-line: var(--line);
+  --color-control: var(--control);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --color-danger-fg: var(--danger-fg);
+  --color-priority-urgent: var(--priority-urgent);
+  --color-priority-high: var(--priority-high);
+  --color-priority-medium: var(--priority-medium);
+}
+
+/* Warm stone neutrals and one ink-teal accent. Muted text, control borders and priority dots are
+   picked to keep 4.5 to 1 (text) and 3 to 1 (controls) against the surface they sit on. */
+:root {
+  color-scheme: light;
+  --canvas: var(--color-stone-50);
+  --panel: var(--color-stone-100);
+  --raised: #ffffff;
+  --hover: var(--color-stone-200);
+  --line: var(--color-stone-200);
+  --control: #8a837d;
+  --fg: var(--color-stone-900);
+  --fg-muted: var(--color-stone-600);
+  --accent: #0f766e;
+  --accent-hover: #115e59;
+  --accent-fg: #ffffff;
+  --accent-soft: color-mix(in oklab, #0f766e 12%, transparent);
+  --danger: #b91c1c;
+  --danger-fg: #ffffff;
+  --priority-urgent: #b4431c;
+  --priority-high: #b45309;
+  --priority-medium: #64748b;
+}
+
+.dark {
+  color-scheme: dark;
+  --canvas: var(--color-stone-900);
+  --panel: var(--color-stone-950);
+  --raised: var(--color-stone-800);
+  --hover: var(--color-stone-700);
+  --line: var(--color-stone-800);
+  --control: #8a837d;
+  --fg: var(--color-stone-50);
+  --fg-muted: var(--color-stone-400);
+  --accent: #2dd4bf;
+  --accent-hover: #5eead4;
+  --accent-fg: var(--color-stone-950);
+  --accent-soft: color-mix(in oklab, #2dd4bf 16%, transparent);
+  --danger: #f87171;
+  --danger-fg: var(--color-stone-950);
+  --priority-urgent: #f0845a;
+  --priority-high: #fbbf24;
+  --priority-medium: #94a3b8;
+}
+
+@layer base {
+  html {
+    font-size: 16px;
+  }
+
+  body {
+    margin: 0;
+    background: var(--canvas);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-size: 1rem; /* 16 px on a phone, 14 px from 768 px: see below */
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  @media (min-width: 48rem) {
+    body {
+      font-size: 0.875rem;
+    }
+  }
+
+  /* One ring for every focusable thing; components never switch it off. */
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  button,
+  [role='button'] {
+    cursor: pointer;
+  }
+
+  ::placeholder {
+    color: var(--fg-muted);
+    opacity: 1;
+  }
+}
+
+/* Dates and counts are set in the mono face. */
+.tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* When the device asks for less motion, nothing animates or glides. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
