@@ -44,8 +44,9 @@ const send = (app: ReturnType<typeof chatApp>, text = 'hi') =>
 /** The stream ended in exactly one error, with the fixed sentence and nothing of the failure. */
 async function expectOneSafeError(response: Response) {
   expect(response.status).toBe(200)
-  // The body is read once and parsed from the text. Reading a clone first lets Node's fetch cancel
-  // the original's unread body when the clone is garbage collected, which a long wait makes likely.
+  // The body is read once and parsed from the text. With Node 24.2.0, which is older than
+  // `engines` allows, reading a clone first could end with the original's unread body cancelled
+  // when the clone was garbage collected. It has not been seen on a supported version.
   const raw = await response.text()
   const chunks = await readChunks(new Response(raw))
   expect(chunksOfType(chunks, 'error')).toEqual([{ type: 'error', errorText: MODEL_ERROR_TEXT }])

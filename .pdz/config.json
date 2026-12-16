@@ -11,6 +11,7 @@
     "unit (ubuntu-latest)",
     "unit (windows-latest)",
     "build",
+    "e2e",
     "gate"
   ],
   "gateJob": "gate",
