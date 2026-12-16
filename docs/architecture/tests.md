@@ -5,7 +5,7 @@ updated: 2026-12-17
 
 # Test map
 
-Which command proves what, where it runs and how it is joined. Written for v0.1.0 before the code exists. CI must run every command written in backticks; `pdz repo-check` fails when one is missing. Commands are plain text until the task that adds their CI job lands, and that task puts the backticks on (the plan names which one), so this file never claims a check that does not run. Run them all on your computer before you open a pull request.
+Which command proves what, where it runs and how it is joined. Written for v0.1.0. CI must run every command written in backticks; `pdz repo-check` fails when one is missing. Commands with no CI job of their own are plain text, so this file never claims a check that does not run. Run them all on your computer before you open a pull request.
 
 | Kind | Command | Where it runs | Shards |
 |---|---|---|---|
@@ -28,7 +28,7 @@ npm test runs the Backend, Frontend and Integration rows together (all vitest pr
 | Behaviour | Level | Why there |
 |---|---|---|
 | Task, project and label rules (limits, Inbox, completion time, move on project delete) | unit, with an in-memory database | A rule on one side; fast |
-| Ownership: user A against user B's rows | unit at the services, again at integration for REST and chat | The same fact can fail in three places; each has its own path |
+| Ownership: user A against user B's rows | unit at the services, again at integration for REST and chat; `tests/server/api/view-isolation.test.ts` gives two people a task in each of Inbox, Today and Upcoming | The same fact can fail in three places; each has its own path |
 | Password hashing, token hashing, session expiry and sliding, cookie flags, origin check, rate limit | unit and integration | Needs a real database and the real cookie handling |
 | Zod schemas (every field's limits) | unit | One place for the bad inputs below |
 | Tool input shapes, receipts, approval gate, step limit, no id from the model | integration with `MockLanguageModelV4` | A scripted model is the cheapest honest model |
@@ -64,7 +64,7 @@ Each row is a test that checks the refusal, and that nothing was changed (row co
 | Mock gate | `AI_PROVIDER=mock` with `NODE_ENV` production; with development; with test (rule in `src/server/config.ts`, read by `getModel`) | Refuses to start; ignored with a warning; accepted |
 | Seed | npm run db:seed with `NODE_ENV=production`; run twice | Refuses; second run adds nothing |
 | Start | The app started with a missing `data` folder | The folder is created and migrations applied |
-| Hostile text | A title like `<img src=x onerror=alert(1)>`, quote characters, and a title that tells the assistant to delete everything | Shown as plain text; stored unchanged; no delete without approval |
+| Hostile text | A title like `<img src=x onerror=alert(1)>`, quote characters, and a title that tells the assistant to delete everything | Shown as plain text; stored unchanged; no delete without approval. `tests/server/api/instruction-title.test.ts` proves the last for a task titled as an order that the scripted model reads and then asks to delete; how a title is rendered is not tested |
 
 ## Main journeys (end to end)
 
@@ -86,7 +86,7 @@ Run against the built app on port 4312 (fresh `data/e2e.db`, the scripted mock m
 
 ## Rules for these tests
 
-- Each test makes its own users and data and cleans up; none depends on order. End-to-end tests give every test a new account, except J11, which reads the demo account. They run one at a time: fixtures and the seed command write to the database from their own process, and SQLite refuses a server transaction that another process has written under.
+- Each test makes its own users and data and cleans up; none depends on order. End-to-end tests give every test a new account, except J11, which reads the demo account. They run one at a time: the suite is short, and running it with several workers has not been tried.
 - No sleeping. Wait for a visible condition with a time limit. The mock model streams with no delay. The clock is fixed where a date matters (unit tests pass `today`; end to end uses dates relative to the browser's date).
 - Retries are off in CI; a pass on retry still fails the run, and the flaky test gets an issue.
 - A test that causes an error on purpose prints `expected, a test causes this on purpose` next to it. Any other error line in a log fails the run.
@@ -113,7 +113,7 @@ Run against the built app on port 4312 (fresh `data/e2e.db`, the scripted mock m
 |---|---|---|---|
 | `npm run lint` | 6 s | Commit 10 s | 2026-12-17 |
 | `npm run typecheck` | 4 s | Push 60 s | 2026-12-17 |
-| `npm test` | 26 s, 800 tests | Push 60 s | 2026-12-17 |
+| `npm test` | 23 s, 813 tests and 2 live ones skipped | Push 60 s | 2026-12-17 |
 | `npm run build` | 2 s | Pull request 5 min | 2026-12-17 |
 | `npm run test:e2e` | 32 s, 17 tests, with its own build | Pull request 5 min | 2026-12-17 |
 

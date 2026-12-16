@@ -14,8 +14,7 @@ const server = ({ url, port, database, model }: typeof MODEL_SERVER, build: bool
 
 export default defineConfig({
   testDir: 'e2e',
-  // One test at a time. Fixtures and the seed command write to the database from their own
-  // process, and SQLite refuses a server transaction that another process has written under.
+  // One test at a time: the suite is short, and several workers have not been tried.
   workers: 1,
   forbidOnly: Boolean(process.env.CI),
   // A test that passes only on a second try is a broken test.

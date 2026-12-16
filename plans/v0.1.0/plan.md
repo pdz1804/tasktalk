@@ -1,9 +1,9 @@
 ---
 title: v0.1.0, a task list you can talk to
-status: ready
+status: in-progress
 release: v0.1.0
 created: 2026-12-16
-updated: 2026-12-16
+updated: 2026-12-17
 specs: [0001]
 decisions: [0001, 0002, 0003, 0004, 0005, 0006, 0007]
 ---

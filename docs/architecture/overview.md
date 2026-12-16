@@ -45,7 +45,7 @@ Constraints that cannot change: TypeScript on Node (`^22.22.2` or `>=24.15.0`; `
 | App wiring | `src/server/app.ts`, `src/server/index.ts` | `createApp` mounts all routes in one order and runs migrations; `index.ts` reads `.env` and listens | The `AppType` the browser client imports | every server part |
 | Web foundation | `src/web/` (`src/web/components/`, `src/web/theme/`, `src/web/lib/`) | Tokens, light and dark, primitives, the three-pane shell, `hc` client, react-query, router, feature registry | The look and the slots features plug into | shared, the `AppType` |
 | Web features | `src/web/features/auth/`, `src/web/features/tasks/`, `src/web/features/editing/`, `src/web/features/chat/` | Sign-in and sign-up screens; views, list and filters; dialogs; the chat panel | Their screens | web foundation |
-| Tests | `tests/`, e2e | See the [test map](tests.md) | The proof | everything |
+| Tests | `tests/`, `e2e/` | See the [test map](tests.md) | The proof | everything |
 
 Dependencies point one way: `shared` imports nothing of the project; `services` import `db` and `shared` and never Hono or the AI SDK; `routes`, `auth` and `ai` call services; `src/web/` imports `shared` and the type `AppType` only, never server code at run time. A lint rule (`no-restricted-imports`, tested by a lint test) fails on a forbidden import in `shared`, `services` and `src/web/`.
 
@@ -191,7 +191,7 @@ Error body everywhere: `{ error: { code, message, fields? } }`. Codes: `VALIDATI
 | Same request twice (double click, retry) | Complete and reopen are idempotent; create makes two tasks | A duplicate task, deletable | Delete the extra | Plain duplicate in the list; accepted |
 | Database file missing or folder unwritable | Server refuses to start with a message | Nothing | Create the folder or fix rights; `npm run dev` creates `data` | Start-up error |
 | Migration fails | Server refuses to start | Nothing (a failed migration runs in a transaction) | Restore the file from backup, fix the migration | Start-up error |
-| Two writes at once | The second waits up to 5 seconds (busy timeout), then fails with 500 `INTERNAL` | Nothing | Retry | Busy-timeout error in the log |
+| Two writes at once, also from a second process | A writing transaction takes the lock at its start and waits up to 5 seconds (busy timeout), then fails with 500 `INTERNAL` | Nothing | Retry | Busy-timeout error in the log |
 | Server restarts | Still signed in when `SESSION_SECRET` is set (in development without one, a random secret is made per process and people sign in again); open chat loses its conversation | The chat tab's history, a pending approval | Write again | By design |
 | Cookie is stolen | The thief is signed in until sign-out or 30 days | Account access | Sign out; the session row is deleted | None: sign-ins are not logged; accepted for v0.1.0 |
 | Hostile input (long strings, wrong types, huge body, script in a title) | A validation message, or text shown as plain text | Nothing | None needed | Refusal tests of the schemas, services and routes; how a script-like title renders is not tested |
@@ -202,14 +202,14 @@ What is protected: tasks and account data of each person on a shared instance, a
 
 | Threat | Defence | Test |
 |---|---|---|
-| Reading or changing another person's data by id | Every service call has `userId`; foreign rows are `NOT_FOUND`; the model supplies no `userId` | Two-user tests at services, REST and chat |
+| Reading or changing another person's data by id | Every service call has `userId`; foreign rows are `NOT_FOUND`; the model supplies no `userId` | Two-user tests at services, REST and chat; `tests/server/api/view-isolation.test.ts` for the Inbox, Today and Upcoming views |
 | A website posting to the API with the person's cookie | SameSite=Lax cookie, `Origin` must match for every change, JSON-only bodies | Test: foreign and missing `Origin` get 403 |
 | A made-up delete approval posted by the browser | The approval request is signed with a key derived from `SESSION_SECRET` | Test: a forged approval deletes nothing |
 | Stolen database file | Passwords as argon2id, session tokens stored as SHA-256 | Test: no raw token in the table |
 | Guessing passwords | Generic sign-in error, 10 failures per (email, address) pair per 15 minutes; 10 sign-ups per address per 15 minutes | Rate-limit test |
 | Script in a title or note | React escapes text; no raw HTML rendering anywhere | Review rule (no `dangerouslySetInnerHTML` in `src/web/`); `tests/server/services/tasks.test.ts` stores a script-like title unchanged; rendering one is not tested |
 | SQL injection | Drizzle parameterises; no string-built SQL | Review rule; test with quote characters |
-| Text in a task that tells the model to act | Tools are limited to the person's data, deletes need a click, 5 steps at most, tool descriptions mark stored text as data | `tests/server/ai/chat-approval.test.ts`: no delete without the person's answer. A task titled with an instruction is not tested |
+| Text in a task that tells the model to act | Tools are limited to the person's data, deletes need a click, 5 steps at most, tool descriptions mark stored text as data | `tests/server/ai/chat-approval.test.ts`: no delete without the person's answer. `tests/server/api/instruction-title.test.ts`: the same when the scripted model reads a task titled as an order and asks to delete it. No test shows what a real model does with such text |
 | A fake assistant in production | The mock model is accepted only when `NODE_ENV=test`; the server refuses to start with `AI_PROVIDER=mock` in production; the rule lives in `src/server/config.ts` and `getModel` only reads it | Startup test (decision 0006) |
 | Key or secret leaks | Read from the environment only; `.env` ignored; errors never echo it; `.env.example` holds placeholders; gitleaks and the private check run in CI | CI jobs |
 | Overlong input and cost abuse | Body size 100 KB, 30 chat requests per minute, field limits | Boundary tests |
