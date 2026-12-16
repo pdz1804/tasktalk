@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="dg" width="880" height="510" viewBox="0 0 880 510" role="img">
+<title>How the repo was built with the pdz harness: the stages, their files, and the six waves of the plan</title>
+<defs><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a8a29e"/></marker><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2dd4bf"/></marker></defs>
+<rect x="0.5" y="0.5" width="879" height="509" rx="12" fill="#1c1917" stroke="#292524"/>
+<rect class="zone" x="14" y="240" width="132" height="228" rx="10" fill="#0c0a09" stroke="#44403c"/>
+<rect class="zone" x="158" y="240" width="132" height="228" rx="10" fill="#0c0a09" stroke="#44403c"/>
+<rect class="zone" x="302" y="240" width="132" height="228" rx="10" fill="#0c0a09" stroke="#44403c"/>
+<rect class="zone" x="446" y="240" width="132" height="228" rx="10" fill="#0c0a09" stroke="#44403c"/>
+<rect class="zone" x="590" y="240" width="132" height="228" rx="10" fill="#0c0a09" stroke="#44403c"/>
+<rect class="zone" x="734" y="240" width="132" height="228" rx="10" fill="#0c0a09" stroke="#44403c"/>
+<path class="edge" d="M170 68H188" fill="none" stroke="#a8a29e" stroke-width="1.4" marker-end="url(#m)"/>
+<path class="edge" d="M344 68H362" fill="none" stroke="#a8a29e" stroke-width="1.4" marker-end="url(#m)"/>
+<path class="edge" d="M518 68H536" fill="none" stroke="#a8a29e" stroke-width="1.4" marker-end="url(#m)"/>
+<path class="edge" d="M692 68H710" fill="none" stroke="#a8a29e" stroke-width="1.4" marker-end="url(#m)"/>
+<path class="edge" d="M257 160H275" fill="none" stroke="#a8a29e" stroke-width="1.4" marker-end="url(#m)"/>
+<path class="edge" d="M431 160H449" fill="none" stroke="#a8a29e" stroke-width="1.4" marker-end="url(#m)"/>
+<path class="edge" d="M605 160H623" fill="none" stroke="#a8a29e" stroke-width="1.4" marker-end="url(#m)"/>
+<path class="edge" d="M788 96V114H179V132" fill="none" stroke="#a8a29e" stroke-width="1.4" marker-end="url(#m)"/>
+<path class="edge" d="M146 354H158" fill="none" stroke="#a8a29e" stroke-width="1.4" marker-end="url(#m)"/>
+<path class="edge" d="M290 354H302" fill="none" stroke="#a8a29e" stroke-width="1.4" marker-end="url(#m)"/>
+<path class="edge" d="M434 354H446" fill="none" stroke="#a8a29e" stroke-width="1.4" marker-end="url(#m)"/>
+<path class="edge" d="M578 354H590" fill="none" stroke="#a8a29e" stroke-width="1.4" marker-end="url(#m)"/>
+<path class="edge" d="M722 354H734" fill="none" stroke="#a8a29e" stroke-width="1.4" marker-end="url(#m)"/>
+<text x="14" y="26" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#a8a29e" text-anchor="start">Stages, and what each one left in the repo</text>
+<rect class="node" x="14" y="40" width="156" height="56" rx="7" fill="#292524" stroke="#78716c"/>
+<text x="92.0" y="64.2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#f5f5f4" text-anchor="middle">Spec</text>
+<text x="92.0" y="80.5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">docs/specs/</text>
+<rect class="node" x="188" y="40" width="156" height="56" rx="7" fill="#292524" stroke="#78716c"/>
+<text x="266.0" y="64.2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#f5f5f4" text-anchor="middle">Architecture</text>
+<text x="266.0" y="80.5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">docs/architecture/</text>
+<rect class="node" x="362" y="40" width="156" height="56" rx="7" fill="#292524" stroke="#78716c"/>
+<text x="440.0" y="64.2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#f5f5f4" text-anchor="middle">Test map</text>
+<text x="440.0" y="80.5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">tests.md</text>
+<rect class="node" x="536" y="40" width="156" height="56" rx="7" fill="#292524" stroke="#78716c"/>
+<text x="614.0" y="64.2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#f5f5f4" text-anchor="middle">Plan</text>
+<text x="614.0" y="80.5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">plans/v0.1.0/</text>
+<rect class="node" x="710" y="40" width="156" height="56" rx="7" fill="#292524" stroke="#78716c"/>
+<text x="788.0" y="64.2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#f5f5f4" text-anchor="middle">Tickets</text>
+<text x="788.0" y="80.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">GitHub issues</text>
+<rect class="node" x="101" y="132" width="156" height="56" rx="7" fill="#12302c" stroke="#2dd4bf"/>
+<text x="179.0" y="156.2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#f5f5f4" text-anchor="middle">Cook in waves</text>
+<text x="179.0" y="172.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">pull requests, 3 at most</text>
+<rect class="node" x="275" y="132" width="156" height="56" rx="7" fill="#292524" stroke="#78716c"/>
+<text x="353.0" y="156.2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#f5f5f4" text-anchor="middle">Review</text>
+<text x="353.0" y="172.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">by a fresh agent</text>
+<rect class="node" x="449" y="132" width="156" height="56" rx="7" fill="#292524" stroke="#78716c"/>
+<text x="527.0" y="156.2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#f5f5f4" text-anchor="middle">Merge gate</text>
+<text x="527.0" y="172.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">CI checks and logs</text>
+<rect class="node" x="623" y="132" width="156" height="56" rx="7" fill="#292524" stroke="#78716c"/>
+<text x="701.0" y="148.2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#f5f5f4" text-anchor="middle">Ship</text>
+<text x="701.0" y="164.5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">docs/releases/</text>
+<text x="701.0" y="180.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">at release</text>
+<text x="14" y="224" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#a8a29e" text-anchor="start">The waves of the v0.1.0 plan: tasks of one wave ran side by side, in up to three lanes</text>
+<text x="80" y="262" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#f5f5f4" text-anchor="middle">Wave 1</text>
+<rect class="node" x="20" y="276" width="120" height="52" rx="7" fill="#292524" stroke="#78716c"/>
+<text x="80.0" y="297.8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#f5f5f4" text-anchor="middle">T1 scaffold</text>
+<text x="80.0" y="314.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">PR #16</text>
+<text x="224" y="262" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#f5f5f4" text-anchor="middle">Wave 2</text>
+<rect class="node" x="164" y="276" width="120" height="52" rx="7" fill="#292524" stroke="#78716c"/>
+<text x="224.0" y="297.8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#f5f5f4" text-anchor="middle">T2 data layer</text>
+<text x="224.0" y="314.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">PR #18</text>
+<rect class="node" x="164" y="338" width="120" height="52" rx="7" fill="#292524" stroke="#78716c"/>
+<text x="224.0" y="359.8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#f5f5f4" text-anchor="middle">T6 web base</text>
+<text x="224.0" y="376.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">PR #19</text>
+<text x="368" y="262" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#f5f5f4" text-anchor="middle">Wave 3</text>
+<rect class="node" x="308" y="276" width="120" height="52" rx="7" fill="#292524" stroke="#78716c"/>
+<text x="368.0" y="297.8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#f5f5f4" text-anchor="middle">T3 auth</text>
+<text x="368.0" y="314.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">PR #21</text>
+<rect class="node" x="308" y="338" width="120" height="52" rx="7" fill="#292524" stroke="#78716c"/>
+<text x="368.0" y="359.8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#f5f5f4" text-anchor="middle">T4 chat server</text>
+<text x="368.0" y="376.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">PR #22</text>
+<text x="512" y="262" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#f5f5f4" text-anchor="middle">Wave 4</text>
+<rect class="node" x="452" y="276" width="120" height="52" rx="7" fill="#292524" stroke="#78716c"/>
+<text x="512.0" y="297.8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#f5f5f4" text-anchor="middle">T5 REST API</text>
+<text x="512.0" y="314.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">PR #24</text>
+<rect class="node" x="452" y="338" width="120" height="52" rx="7" fill="#292524" stroke="#78716c"/>
+<text x="512.0" y="359.8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#f5f5f4" text-anchor="middle">T10 chat panel</text>
+<text x="512.0" y="376.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">PR #23</text>
+<text x="656" y="262" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#f5f5f4" text-anchor="middle">Wave 5</text>
+<rect class="node" x="596" y="276" width="120" height="52" rx="7" fill="#292524" stroke="#78716c"/>
+<text x="656.0" y="297.8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#f5f5f4" text-anchor="middle">T7 sign-in</text>
+<text x="656.0" y="314.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">PR #25</text>
+<rect class="node" x="596" y="338" width="120" height="52" rx="7" fill="#292524" stroke="#78716c"/>
+<text x="656.0" y="359.8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#f5f5f4" text-anchor="middle">T8 task views</text>
+<text x="656.0" y="376.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">PR #27</text>
+<rect class="node" x="596" y="400" width="120" height="52" rx="7" fill="#292524" stroke="#78716c"/>
+<text x="656.0" y="421.8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#f5f5f4" text-anchor="middle">T9 dialogs</text>
+<text x="656.0" y="438.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">PR #26</text>
+<text x="800" y="262" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#f5f5f4" text-anchor="middle">Wave 6</text>
+<rect class="node" x="740" y="276" width="120" height="52" rx="7" fill="#292524" stroke="#78716c"/>
+<text x="800.0" y="297.8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#f5f5f4" text-anchor="middle">T11 browser tests</text>
+<text x="800.0" y="314.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">issue #13</text>
+<rect class="node" x="740" y="338" width="120" height="52" rx="7" fill="#292524" stroke="#78716c"/>
+<text x="800.0" y="359.8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#f5f5f4" text-anchor="middle">T12 this README</text>
+<text x="800.0" y="376.0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">issue #14</text>
+<text x="440" y="492" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#a8a29e" text-anchor="middle">Fixes between the waves: PR #20 (CI) and PR #29 (a flaky test).</text>
+</svg>

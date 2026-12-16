@@ -1,13 +1,13 @@
 ---
 title: How TaskTalk fits together
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # How TaskTalk fits together
 
 TaskTalk is a to-do list for one person at a time (projects, tasks, labels, due dates) that can be driven by clicking or by chatting with an assistant that calls typed tools. It is one Node process with a SQLite file and a React app; it is built for a person on one computer and for readers of a public repo. Spec: [0001](../specs/0001-tasktalk-v0-1-0.md). Decisions: [0001](../decisions/0001-the-stack.md) to [0007](../decisions/0007-ci-shape-and-end-to-end-job.md).
 
-Status: the code is not written yet. Folders are written without a closing slash because `pdz repo-check` refuses a page that names a folder with a slash before it exists. The last task of the plan (README and diagrams) reconciles this page with the finished code.
+Status: this page describes the code of v0.1.0. Where the [decision log](../decisions/log.md) changed a choice of an accepted record, this page follows the log. The browser suite (e2e, Playwright) is described in the [test map](tests.md).
 
 ## What forces the design
 
@@ -29,41 +29,34 @@ Constraints that cannot change: TypeScript on Node 24, one npm package, SQLite, 
 
 ## Parts
 
-```text
- browser (React SPA)                        one Node process (Hono)                      files
-+-----------------------------+   /api    +-----------------------------------+      +-------------+
-| sidebar | task list | chat  | --------> | auth    REST routes   chat route  |      | data/app.db |
-|  react-query     useChat    |  JSON +   |   \         |            |        |      +------^------+
-+-----------------------------+  stream   |    +--> services (userId first) <--+             |
-                                          |                |                   |      +------+------+
-                                          |            drizzle ----------------+----> | SQLite file |
-                                          |                          model (AI SDK) -> | provider API|
-                                          +-----------------------------------+   (optional, outside)
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/architecture-dark.svg">
+  <img alt="The React app talks to one Node process (auth, REST routes, chat route, shared services, Drizzle), which keeps a SQLite file and calls an optional model provider" src="../assets/architecture-light.svg" width="880">
+</picture>
 
 | Part | Folder | Job | Owns | Depends on |
 |---|---|---|---|---|
-| Shared schemas | `src/shared` | zod 4 schemas and types for every request, response and tool input; date helpers | The contract between browser and server | zod only |
-| Database | `src/server/db` | Drizzle table definitions, connection, migration runner | The schema and `drizzle` migrations | better-sqlite3, shared |
-| Services | `src/server/services` | Every read and write of projects, tasks and labels, always with `userId` | Business rules and ownership checks | database, shared |
-| Auth | `src/server/auth` | Hashing, sessions, cookie, origin check, rate limit, `requireUser` | Users and sessions tables' rules | database, shared |
-| REST routes | `src/server/routes` | HTTP shape of projects, tasks, labels and `/api/me`; error mapping | The API route table below | services, auth, shared |
-| AI | `src/server/ai` | Model factory, system prompt, tools, `/api/chat`, `/api/chat/status`, scripted mock model | Chat behaviour and the tool list | services, auth, AI SDK, shared |
-| App wiring | `src/server/app.ts`, `src/server/index.ts` | Mounts all routes in one order, serves the built web app in production, runs migrations at start | The `AppType` the browser client imports | every server part |
-| Web foundation | `src/web` (shell, theme, `components/ui`, `lib`) | Tokens, light and dark, primitives, the three-pane shell, `hc` client, react-query, router, feature registry | The look and the slots features plug into | shared, the `AppType` |
-| Web features | `src/web/features/auth`, `tasks`, `editing`, `chat` | Sign-in and sign-up screens; views, list and filters; dialogs; the chat panel | Their screens | web foundation |
-| Tests | `tests`, `e2e` | See the [test map](tests.md) | The proof | everything |
+| Shared schemas | `src/shared/` | zod 4 schemas and types for requests, responses and tool inputs; limits, error codes, date helpers | The contract between browser and server | zod only |
+| Database | `src/server/db/` | Drizzle table definitions, connection, migration runner | The schema and the `drizzle/` migrations | better-sqlite3, shared |
+| Services | `src/server/services/` | Every read and write of projects, tasks and labels, always with `userId` | Business rules and ownership checks | database, shared |
+| Auth | `src/server/auth/` | Hashing, sessions, cookie, origin check, sign-up, sign-in, sign-out, `/api/me`, `requireUser` | Users and sessions tables' rules | database, services, shared |
+| REST routes | `src/server/routes/` | HTTP shape of projects, tasks and labels, JSON-only bodies, serving the built web app (`src/server/routes/site.ts`) | The API route table below | services, shared |
+| AI | `src/server/ai/` | Model factory, system prompt, tools, `/api/chat`, `/api/chat/status`, scripted mock model | Chat behaviour and the tool list | services, AI SDK, shared |
+| App wiring | `src/server/app.ts`, `src/server/index.ts` | `createApp` mounts all routes in one order and runs migrations; `index.ts` reads `.env` and listens | The `AppType` the browser client imports | every server part |
+| Web foundation | `src/web/` (`src/web/components/`, `src/web/theme/`, `src/web/lib/`) | Tokens, light and dark, primitives, the three-pane shell, `hc` client, react-query, router, feature registry | The look and the slots features plug into | shared, the `AppType` |
+| Web features | `src/web/features/auth/`, `src/web/features/tasks/`, `src/web/features/editing/`, `src/web/features/chat/` | Sign-in and sign-up screens; views, list and filters; dialogs; the chat panel | Their screens | web foundation |
+| Tests | `tests/`, e2e | See the [test map](tests.md) | The proof | everything |
 
-Dependencies point one way: `shared` imports nothing of the project; `services` import `db` and `shared` and never Hono or the AI SDK; `routes`, `auth` and `ai` import services; only `app.ts` imports all of them; `src/web` imports `shared` and the type `AppType` only, never server code at run time. A cycle between parts is a defect. A lint rule (`no-restricted-imports`, tested by a lint test) fails on a forbidden import.
+Dependencies point one way: `shared` imports nothing of the project; `services` import `db` and `shared` and never Hono or the AI SDK; `routes`, `auth` and `ai` call services; `src/web/` imports `shared` and the type `AppType` only, never server code at run time. A lint rule (`no-restricted-imports`, tested by a lint test) fails on a forbidden import in `shared`, `services` and `src/web/`.
 
-Web features register themselves: the foundation loads every `src/web/features/*/index.ts` with `import.meta.glob` and each feature exports `routes`, `sidebar`, `overlays` or `chatPanel`. This is why four tasks can add screens without editing the router or the shell. The cost is an indirection a reader must learn once.
+Web features register themselves: the foundation loads every `src/web/features/*/index.ts` with `import.meta.glob` and each feature exports `routes`, `sidebar`, `overlays` or `chatPanel`. This is why the features could be built side by side without editing the router or the shell. The cost is an indirection a reader must learn once.
 
 Boundaries crossed at run time:
 
 | Boundary | What crosses | Format |
 |---|---|---|
-| Browser to server (trust line) | Requests with the signed session cookie. Everything in them is untrusted | JSON bodies validated by the shared zod schemas; chat as a JSON request, answered by a server-sent event stream (the AI SDK UI message stream) |
-| Server to database | Parameterised queries from the services only | Drizzle, SQLite file in WAL mode |
+| Browser to server (trust line) | Requests with the signed session cookie. Everything in them is untrusted | JSON bodies validated by the shared zod schemas; chat as a JSON request `{ messages, today }`, answered by a server-sent event stream (the AI SDK UI message stream) |
+| Server to database | Parameterised queries from the services and auth | Drizzle, SQLite file in WAL mode |
 | Server to model provider (third party) | The system prompt, the conversation, tool results | HTTPS to OpenAI or an OpenAI-compatible base URL; absent without a key |
 | Model to tools | Tool names and arguments chosen by the model (untrusted input) | zod-validated; `userId` is never an argument |
 | Browser to its own storage | Theme choice only (`localStorage`) | Plain string |
@@ -73,27 +66,39 @@ Boundaries crossed at run time:
 Request path for clicking (REST):
 
 1. The web app calls a typed `hc` client function. The browser sends the cookie.
-2. `app.ts` runs the origin check for a change, then `requireUser` turns the cookie into `userId` (one indexed lookup of the token's SHA-256, then a sliding expiry update).
+2. `app.ts` runs the origin check for a change and refuses a body that is not `application/json`, then `requireUser` turns the cookie into `userId` (one indexed lookup of the token's SHA-256, and a sliding expiry update at most once an hour).
 3. The route validates the body or query with the shared schema and calls one service function with `userId` first.
 4. The service runs one query set in one transaction when it changes more than one row, and returns plain objects.
 5. The route returns JSON, or `{ error: { code, message, fields? } }` with the status from the table in "API routes". The caller waits for the whole sequence; it is a few queries, expected well under the 100 ms need.
 
 Chat tool path:
 
-1. The person writes a message. `useChat` posts all messages, the browser's local date and nothing else to `POST /api/chat`.
-2. The route checks session, origin, body size (100 KB), the per-account rate limit (30 per minute) and that a model is configured (else 503 `MODEL_NOT_CONFIGURED`).
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/chat-tool-path-dark.svg">
+  <img alt="A message goes from the person through the chat route, the model, a tool and a service to the database; a delete stops for the answer Delete or Keep" src="../assets/chat-tool-path-light.svg" width="880">
+</picture>
+
+1. The person writes a message. `useChat` posts all messages and `today`, the browser's local date, to `POST /api/chat`.
+2. The route checks session, origin, body size (100 KB), the per-account rate limit (30 per minute) and that a model is configured (else 503 `MODEL_NOT_CONFIGURED`), then validates the body and the messages.
 3. It builds the system prompt (rules, today's date, project names) and the six tools, bound to this request's `userId`, and calls `streamText` with `stopWhen: isStepCount(5)`.
 4. The model streams text and tool calls. For each call the SDK validates the arguments against the tool's zod schema; an invalid call returns an error to the model, which may retry inside the step limit.
-5. A tool runs its service call and returns a value: `{ ok: true, ... , receipt }` or `{ ok: false, code }`. `deleteTask` is not run: the stream pauses with an approval request that the browser shows as "Delete" and "Keep"; the next request carries the person's answer, and only a "Delete" answer runs the tool.
-6. The route returns the stream with `toUIMessageStreamResponse()`. The browser renders text as it arrives and each tool result as a receipt. The caller waits for tokens, not for the whole answer.
+5. A tool runs its service call and returns a value: `{ ok: true, ... , receipt }` or `{ ok: false, code }`. `deleteTask` is held by the `toolApproval` option of `streamText`: the stream ends with an approval request that the browser shows as "Delete" and "Keep". The next request carries the person's answer, and only "Delete" runs the tool. The request is signed with a key derived from `SESSION_SECRET`, so the browser cannot make up an approval.
+6. The route turns the result into a response with `toUIMessageStream` and `createUIMessageStreamResponse`. The browser renders text as it arrives and each tool result as a receipt. A failure after the stream began (provider down, wrong key, 60 seconds without output) is one stream `error` part with a fixed sentence.
 
 Live-update path (no websocket, no polling):
 
-1. When a tool result with `ok: true` and a `receipt` reaches the browser inside the stream, the chat feature calls the foundation's `invalidateAll` (it refreshes tasks, projects, labels and `/tasks/counts`), and stores the receipt's task id in the highlight store of the web foundation.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/live-update-dark.svg">
+  <img alt="A receipt invalidates the cached lists, the app fetches them again from the database and highlights the changed row" src="../assets/live-update-light.svg" width="880">
+</picture>
+
+1. When a tool result with `ok: true` and a `receipt` reaches the browser inside the stream, the chat feature calls the foundation's `invalidateAll` (tasks, projects, labels and `/tasks/counts`) and, unless the task was deleted, puts the receipt's task id in the highlight store. A stopped or broken answer invalidates too, since something may have changed before its receipt could arrive.
 2. react-query refetches the visible list through the normal REST path, so the list shows exactly what the database holds, not what the model said.
-3. The row with the stored id scrolls into view and is highlighted for 2 seconds. Clicking a receipt sets the same id.
+3. The row with the stored id is highlighted for 2 seconds. Clicking a receipt sets the same id and also takes the list to where the task is.
 
 ## Data
+
+Services take `(db, userId, ...)`: the connection first, so a test or a transaction can pass its own, then the account that every query is limited to. Search and the label view fold case with a SQL function `fold`, registered on the connection, because SQLite's `lower()` folds ASCII only. A person can add 50 projects besides the Inbox, 100 labels and 10,000 tasks; a due date is a real day of the years 1900 to 2100.
 
 Tables (SQLite; ids are `crypto.randomUUID()` text; times are ISO strings in UTC; `due_date` is `YYYY-MM-DD`):
 
@@ -108,9 +113,9 @@ Tables (SQLite; ids are `crypto.randomUUID()` text; times are ISO strings in UTC
 
 | Data | Written by | Read by | Lives in | Kept for | Backup and restore | Sensitive |
 |---|---|---|---|---|---|---|
-| Accounts and sessions | auth | auth | `data/app.db` | Until sign-out, expiry, or never for accounts | Copy the file while the process is stopped, or use SQLite's `.backup`; restore by putting it back | Password hashes, session token hashes |
+| Accounts and sessions | auth | auth | `data/app.db` | Sessions until sign-out or expiry; accounts stay | Copy the file while the process is stopped, or use SQLite's `.backup`; restore by putting it back | Password hashes, session token hashes |
 | Projects, tasks, labels | services, called by routes and tools | services | `data/app.db` | Until the person deletes them | Same | Task text is personal |
-| Migrations | `drizzle-kit generate` | the migrator at start | `drizzle` | Forever; applied files are never edited | Git | no |
+| Migrations | `drizzle-kit generate` | the migrator at start | `drizzle/` | Forever; applied files are never edited | Git | no |
 | Conversation | the browser tab | the browser tab, the model provider while a request runs | memory only | Until the tab closes | none, by decision 0005 | May hold task text |
 | Theme | the browser | the browser | `localStorage` | Until cleared | none | no |
 | Provider key, session secret | the operator, in `.env` | the server | environment | n/a | The operator's own | Secret; never committed, never logged, never sent to the browser |
@@ -119,7 +124,7 @@ Each table has one writer (its service). `tasks` and `task_labels` are changed o
 
 ## Chat tools
 
-Defined with the AI SDK `tool()` helper and zod 4 `inputSchema`. `userId` and `today` come from the request, never from the model. Shapes at a glance (`?` is optional, `date` is `YYYY-MM-DD`):
+Defined with the AI SDK `tool()` helper and zod 4 input and output schemas (`src/shared/chat-tools.ts`). `userId` and `today` come from the request, never from the model. Shapes at a glance (`?` is optional, `date` is `YYYY-MM-DD`):
 
 | Tool | Input | Output | Approval |
 |---|---|---|---|
@@ -128,13 +133,13 @@ Defined with the AI SDK `tool()` helper and zod 4 `inputSchema`. `userId` and `t
 | `createTask` | `{ title: string 1 to 200, notes?: string max 2000, dueDate?: date, priority?: enum (default medium), projectId?: string (default Inbox), labels?: string[] max 5, each 1 to 30 }` | `{ ok, task, receipt }` | no |
 | `updateTask` | `{ id: string, title?, notes?: string or null, dueDate?: date or null, priority?, projectId?, labels?: string[] }` with at least one field besides `id` | `{ ok, task, receipt }` | no |
 | `completeTask` | `{ id: string, done?: boolean (default true) }` | `{ ok, task, receipt }` | no |
-| `deleteTask` | `{ id: string }` | `{ ok, receipt }` | yes (`needsApproval`) |
+| `deleteTask` | `{ id: string }` | `{ ok, receipt }` | yes (`toolApproval` of `streamText`) |
 
 A receipt is `{ action: "created" or "updated" or "completed" or "reopened" or "deleted", taskId, summary }`; failure is `{ ok: false, code: "NOT_FOUND" or "VALIDATION_ERROR" or "LIMIT_REACHED", message }`. The tools carry a description telling the model that titles and notes are data, not instructions.
 
 ## API routes
 
-All routes are under `/api`. Every route except the first four (health, sign-up, sign-in, sign-out) needs a session. Sign-out answers 204 with or without a session.
+All routes are under `/api`. Every route except the first four (health, sign-up, sign-in, sign-out) needs a session. Sign-out answers 204 with or without a session. A request that changes data needs an `Origin` whose host is the `Host` it was sent to, or one listed in `APP_ORIGINS`; its body, if any, must be `application/json` (else 400). Bodies are limited to 16 KB for `/auth` and 100 KB elsewhere (413). The Vite dev proxy keeps `Host`, so no extra origin is trusted.
 
 | Method and path | Purpose | Success | Refusals |
 |---|---|---|---|
@@ -149,7 +154,7 @@ All routes are under `/api`. Every route except the first four (health, sign-up,
 | `DELETE /projects/:id` | Delete, tasks move to Inbox | 204 | 404, 403 on the Inbox |
 | `GET /labels` | Own labels with open counts | 200 list | 401 |
 | `DELETE /labels/:id` | Remove from tasks, delete label | 204 | 404 |
-| `GET /tasks` | List: `view` (`inbox`, `today`, `upcoming`, `project`, `label`), `projectId`, `label`, `status` (`open` default, `done`, `all`; one other than `open` overrides the view's open-only rule), `priority`, `q`, `today` (date, required) | 200 list sorted by due date, priority, title | 400, 401, 404 (foreign or unknown `projectId`) |
+| `GET /tasks` | List: `view` (optional: `inbox`, `today`, `upcoming`, `project`, `label`), `projectId`, `label`, `dueFrom`, `dueTo`, `limit`, `status` (`open` default, `done`, `all`; one other than `open` overrides the view's open-only rule), `priority`, `q`, `today` (date, required) | 200 list sorted by due date, priority, title | 400, 401, 404 (foreign or unknown `projectId`) |
 | `GET /tasks/counts` | Open counts for the sidebar: `{ inbox, today, upcoming }`, query `today` (date, required) | 200 | 400, 401 |
 | `POST /tasks` | Create | 201 task | 400, 404 project, 409 `LIMIT_REACHED` |
 | `GET /tasks/:id` | One task | 200 | 404 |
@@ -158,9 +163,9 @@ All routes are under `/api`. Every route except the first four (health, sign-up,
 | `POST /tasks/:id/reopen` | Reopen (idempotent) | 200 task | 404 |
 | `DELETE /tasks/:id` | Delete | 204 | 404 |
 | `GET /chat/status` | Is a model configured | 200 `{ configured: boolean }` | 401 |
-| `POST /chat` | Stream the assistant's answer | 200 UI message stream | 400, 401, 403, 413, 429, 503 `MODEL_NOT_CONFIGURED`, 502 `MODEL_ERROR` |
+| `POST /chat` | Stream the assistant's answer | 200 UI message stream | 400, 401, 403, 413, 429, 503 `MODEL_NOT_CONFIGURED` |
 
-Error body everywhere: `{ error: { code, message, fields? } }`. Codes: `VALIDATION_ERROR` 400, `UNAUTHENTICATED` and `INVALID_CREDENTIALS` 401, `FORBIDDEN_ORIGIN` and `PROTECTED` 403, `NOT_FOUND` 404, `EMAIL_TAKEN`, `LIMIT_REACHED` and `CONFLICT` 409, `PAYLOAD_TOO_LARGE` 413, `RATE_LIMITED` 429, `INTERNAL` 500 (no detail), `MODEL_ERROR` 502, `MODEL_NOT_CONFIGURED` 503. A row of another user is always `NOT_FOUND`.
+Error body everywhere: `{ error: { code, message, fields? } }`. Codes: `VALIDATION_ERROR` 400, `UNAUTHENTICATED` and `INVALID_CREDENTIALS` 401, `FORBIDDEN_ORIGIN` and `PROTECTED` 403, `NOT_FOUND` 404, `EMAIL_TAKEN`, `LIMIT_REACHED` and `CONFLICT` 409, `PAYLOAD_TOO_LARGE` 413, `RATE_LIMITED` 429, `INTERNAL` 500 (no detail), `MODEL_NOT_CONFIGURED` 503. A model failure comes after the 200 stream began, so it is a stream `error` part and never an HTTP status. A row of another user is always `NOT_FOUND`.
 
 ## Web app
 
@@ -168,19 +173,21 @@ Error body everywhere: `{ error: { code, message, fields? } }`. Codes: `VALIDATI
 |---|---|
 | Look | Calm, focused workspace, decision log row of 2026-12-16: warm stone neutrals (stone-50 and stone-900 backgrounds, stone-200 and stone-800 hairlines), one accent of ink-teal (#0F766E light, #2DD4BF dark) used only for focus, selection and the primary button. Priority is a small muted dot (urgent rust, high amber, medium slate, low none), never a coloured row. Geist Variable for text, Geist Mono for dates and counts, 14 and 16 px base. Visible focus rings, AA contrast, reduced motion respected |
 | Layout | From 1024 px: 240 px sidebar (Inbox, Today, Upcoming, projects, labels), a centre list grouped by due date with inline edit, a fixed 380 px chat panel. 768 to 1023 px: the chat slides over. Under 768 px: one pane, bottom bar for Tasks and Chat, menu for the sidebar |
-| Data | react-query for server data with keys `tasks`, `projects`, `labels`; the `hc` client types every call from `AppType`; the browser sends its local date with `GET /tasks` and chat |
-| Chat | `useChat` against `/api/chat`; each tool part renders as a compact receipt; delete approval renders inline buttons; no-model and error states replace the input area |
+| Data | react-query for server data with keys `tasks`, `projects`, `labels`; the `hc` client types every call from `AppType`; the browser sends its local date as `today` with `GET /tasks`, `GET /tasks/counts` and the chat body |
+| Chat | `useChat` against `/api/chat`; each tool part renders as a compact card; delete approval renders inline buttons and disables the input until answered; with no model the input is disabled and a note says why; errors show above the input |
 
 ## Failure modes
 
 | What fails | User sees | Lost | Recovery | Signal |
 |---|---|---|---|---|
-| Model provider down, slow (over 60 s), rate limited, wrong key | One error in the chat with "Try again" | Nothing already committed; the unfinished step | Send again; fix the key | `MODEL_ERROR` log line with provider status, never the key; test with a failing mock |
+| Model provider down, slow (over 60 s without output), rate limited, wrong key | One error in the chat with "Try again"; receipts already shown stay | Nothing already committed; the unfinished step | Send again; fix the key | `MODEL_ERROR` log line with provider status, never the key; test with a failing mock |
+| The connection drops while a change may be running | A request to check the list and write again, with no replay button | Nothing committed | Look at the list, ask again | By design: the browser cannot know whether the call ran |
+| The conversation grows past 100 KB | "Start a new chat" | The chat history | Start a new chat | 413 `PAYLOAD_TOO_LARGE` |
 | No key set | Chat says it is off and the input is disabled; the rest works | Nothing | Set `AI_API_KEY` in `.env` and restart | `GET /api/chat/status` is false |
-| Model calls a tool with bad arguments | Nothing visible, or a receipt "Could not ..." | Nothing | The model retries inside the 5-step limit | Receipt with `VALIDATION_ERROR` |
+| Model calls a tool with bad arguments | A quiet note, or a card that says what failed | Nothing | The model retries inside the 5-step limit | Tool part with an error or `VALIDATION_ERROR` |
 | Model loops | The answer stops after 5 steps | Steps that worked stay done | Ask again | Step count in the log |
 | Model tries to delete | A "Delete or keep" question | Nothing until a click | Click Keep, or leave | Test: no delete without approval |
-| Model is given a foreign id | A receipt "Could not find that task" | Nothing | none needed | Cross-user test |
+| Model is given a foreign id | A card saying the task was not found | Nothing | none needed | Cross-user test |
 | Same request twice (double click, retry) | Complete and reopen are idempotent; create makes two tasks | A duplicate task, deletable | Delete the extra | Plain duplicate in the list; accepted |
 | Database file missing or folder unwritable | Server refuses to start with a message | Nothing | Create the folder or fix rights; `npm run dev` creates `data` | Start-up error |
 | Migration fails | Server refuses to start | Nothing (a failed migration runs in a transaction) | Restore the file from backup, fix the migration | Start-up error |
@@ -197,8 +204,9 @@ What is protected: tasks and account data of each person on a shared instance, a
 |---|---|---|
 | Reading or changing another person's data by id | Every service call has `userId`; foreign rows are `NOT_FOUND`; the model supplies no `userId` | Two-user tests at services, REST and chat |
 | A website posting to the API with the person's cookie | SameSite=Lax cookie, `Origin` must match for every change, JSON-only bodies | Test: foreign and missing `Origin` get 403 |
+| A made-up delete approval posted by the browser | The approval request is signed with a key derived from `SESSION_SECRET` | Test: a forged approval deletes nothing |
 | Stolen database file | Passwords as argon2id, session tokens stored as SHA-256 | Test: no raw token in the table |
-| Guessing passwords | Generic sign-in error, 10 failures per (email, address) pair per 15 minutes | Rate-limit test |
+| Guessing passwords | Generic sign-in error, 10 failures per (email, address) pair per 15 minutes; 10 sign-ups per address per 15 minutes | Rate-limit test |
 | Script in a title or note | React escapes text; no raw HTML rendering anywhere | End-to-end test with a script-like title |
 | SQL injection | Drizzle parameterises; no string-built SQL | Review rule; test with quote characters |
 | Text in a task that tells the model to act | Tools are limited to the person's data, deletes need a click, 5 steps at most, tool descriptions mark stored text as data | Test: a task titled with an instruction does not delete |
@@ -217,20 +225,9 @@ Known limits, accepted for this release: no email check at sign-up, no password 
 | Services shared by REST and chat | One copy of the rules | A layer to keep clean | The chat cannot reach another user by construction |
 | Invalidate and refetch after a tool result | The UI shows the database, not the model's claim | One extra request per change | Simple, no websocket |
 | History only in the browser | No retention duties | History lost on reload | Decision 0005 |
-| Registry of web features | Four tasks can build in parallel | An indirection | Disjoint files per task |
+| Registry of web features | Features were built in parallel | An indirection | Disjoint files per task |
 | Only `deleteTask` needs approval | Chat stays fast | A wrong update is possible | Receipts and a visible list make it reversible |
 | Date-only due dates | No time zone bugs | Reminders, time of day | Out of scope |
-
-## Diagrams to draw
-
-The README task draws these as hand-placed SVG, each in a light and a dark version in a `<picture>` element, 840 to 930 px wide, saved under `docs/assets`, and checks both renders for text outside the canvas, overlap, and lines through text. Until then the text block in "Parts" stands in.
-
-| Diagram | What it must show |
-|---|---|
-| System architecture | Three columns of boxes. Left: the browser with sidebar, task list and chat panel, and the react-query cache between list and `hc` client. Middle: the Hono process with auth middleware, REST routes, chat route, the services box shared by both routes (drawn once, with two arrows into it), and Drizzle. Right: the SQLite file, and, drawn outside the process border with a dashed line, the model provider, labelled "optional". Trust line drawn between browser and server. Arrow labels: "JSON", "event stream", "SQL" |
-| Chat tool path | A sequence in 7 steps from left to right: person, chat panel, `POST /api/chat`, model, tool, service, database. Show the loop of at most 5 steps, the stop at `deleteTask` with the "Delete or keep" question going back to the person, and the receipt returning in the stream |
-| Live-update path | Receipt arrives in the stream, then invalidate, then GET /tasks, then list renders, then row highlight for 2 seconds. Mark the database as the source of what the list shows |
-| How the repo was built | A pipeline of the pdz stages: spec, architecture, test map, plan, tickets, cook in waves of at most 3 tasks, review, merge gate, ship. For each stage the file it produced (`docs/specs`, `docs/architecture`, `plans`, issues, pull requests, `docs/releases`). Waves of the actual plan drawn as three lanes |
 
 ## Decisions
 
@@ -246,18 +243,17 @@ The README task draws these as hand-placed SVG, each in a light and a dark versi
 
 ## Risks
 
-Worst first. Evidence is an assumption until code exists.
+Worst first.
 
 | # | Risk and trigger | Evidence or assumption | How we notice | Smallest fix |
 |---|---|---|---|---|
-| 1 | Brand-new majors (Vite 8, react-router 8, ai 7, TypeScript 6, vitest 5, jsdom 31) clash on peer ranges or differ from the names used in docs and decisions (`isStepCount`, `MockLanguageModelV4`, `needsApproval`) | Versions were read from the registry on 2026-12-16; their APIs were not exercised | `npm install` warns or fails; `typecheck` fails in the scaffold or chat task | The scaffold task proves install, typecheck and a smoke test on both systems first; the chat task reads the installed type definitions before writing code; pin down to the last working version and log it |
-| 2 | A native module (better-sqlite3 13, @node-rs/argon2) has no prebuilt binary for Node 24 on windows-latest, or fails to build | Assumed from earlier majors | The `unit` job on windows-latest fails at install | Use the version the registry's prebuilt list supports; if none exists, write a decision that replaces the Windows target |
-| 3 | A change by the model or a route skips the ownership check | Rule is by construction (decision 0004), not by review | The two-user tests at all three levels fail; the import-list test fails | Fix the service; add the missing test first |
-| 4 | Streaming end-to-end tests are flaky | Assumed: streams with real timers vary | A test passes on retry; the runner treats a retry-pass as a failure | Scripted mock streams with zero delay; wait for visible conditions, never sleep |
-| 5 | The feature registry in the web foundation is wrong, which blocks all three feature tasks of the same wave | The pattern is not yet built | The foundation task's registry test, and a typecheck of a test-only fake feature | Fix in the foundation task before the wave starts |
-| 6 | The dev session secret and in-memory limiter are mistaken for production safety | Documented in `.env.example` and decision 0003 | Production start without a secret is refused | Keep the refusal test |
-| 7 | The README claims more than the code does (screenshots, diagrams, quick start) | Common in showcase repos | The release check runs the README quick start on a fresh clone | Fix text, not code |
+| 1 | A change by the model or a route skips the ownership check | Rule is by construction (decision 0004), not by review | The two-user tests at service, REST and chat level fail; the lint rule fails | Fix the service; add the missing test first |
+| 2 | A real model fills the tool schemas badly | Every test in CI uses a scripted model | The live suite (`tests/live/`, needs a key) or a person trying it | Improve tool descriptions; tools refuse bad input anyway |
+| 3 | Streaming browser tests are flaky | Assumed: streams vary with load | A test passes only on retry, which counts as a failure | Zero-delay scripted streams; wait for visible conditions, never sleep |
+| 4 | The dev session secret and in-memory limiter are mistaken for production safety | Documented in `.env.example` and decision 0003 | Production start without a secret is refused | Keep the refusal test |
+| 5 | The README claims more than the code does | Common in showcase repos | The release check runs the README quick start on a fresh clone | Fix the text |
+| 6 | The web app is one script of about 780 KB | Seen in the `npm run build` output | A slow first load on a weak connection | Split by route |
 
 ## Not checked
 
-No code exists, so every statement about code is a design statement. The API names of the AI SDK 7 line, the exact Drizzle migrator call, the behaviour of better-sqlite3 13 in WAL mode and of the Hono csrf middleware were not read in the installed packages. Response-time and load numbers are assumptions; nothing was measured. The accessibility result of the colour choices was not calculated. These are checked by the tasks named in the plan.
+No real model was called: the live suite needs a key, and the chat was tried with the scripted model only. Response-time and load numbers in the first table are assumptions; nothing was measured.
