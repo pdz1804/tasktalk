@@ -43,7 +43,19 @@ A font package is needed. B's character depends on a serif display face, and the
 
 ### Tokens
 
-The build uses the `:root` and `.dark` colour values of `b-ink-and-paper.html` verbatim. The only exceptions are the three font stacks, which differ from the mockup:
+The build uses the values of `b-ink-and-paper.html`'s `:root` and `.dark` blocks verbatim, with two exceptions: the three font stacks, and five renamed variables.
+
+Five of the mockup's names are already defined in Tailwind 4.3.5's own theme: `--radius`, `--radius-lg`, `--shadow`, `--shadow-lg` and `--ease-out`. The app's unlayered `:root` would override them and quietly change every `rounded-lg`, `shadow-lg` and `ease-out` in the app. They are renamed as follows, with their values unchanged:
+
+| Mockup | Build |
+|---|---|
+| `--radius` | `--paper-radius` |
+| `--radius-lg` | `--paper-radius-lg` |
+| `--shadow` | `--paper-shadow` |
+| `--shadow-lg` | `--paper-shadow-lg` |
+| `--ease-out` | `--ease-settle` |
+
+The values:
 
 | Token | Light | Dark |
 |---|---|---|
@@ -68,13 +80,13 @@ The build uses the `:root` and `.dark` colour values of `b-ink-and-paper.html` v
 | `--bubble-me` | `#2c251b` | `#e9dfc8` |
 | `--bubble-me-fg` | `#fbf6ea` | `#221c13` |
 | `--scrim` | `#2a20104d` | `#0000008c` |
-| `--shadow` | `0 1px 2px #3a2c1014` | `0 1px 2px #00000040` |
-| `--shadow-lg` | `8px 8px 0 #2a201033` | `8px 8px 0 #00000080` |
+| `--paper-shadow` | `0 1px 2px #3a2c1014` | `0 1px 2px #00000040` |
+| `--paper-shadow-lg` | `8px 8px 0 #2a201033` | `8px 8px 0 #00000080` |
 
 These values are the same in both themes:
 
-- Shape: `--radius: 3px`, `--radius-lg: 4px`, `--check-radius: 2px`.
-- Motion: `--dur-fast: 120ms`, `--dur-med: 260ms`, `--dur-done: 250ms`, `--ease-out: cubic-bezier(.25,.6,.3,1)`, `--ease-spring: cubic-bezier(.22,1,.36,1)`.
+- Shape: `--paper-radius: 3px`, `--paper-radius-lg: 4px`, `--check-radius: 2px`, and `--stroke: 1.6`, the icon stroke width that gives B its thin, pen-like lines.
+- Motion: `--dur-fast: 120ms`, `--dur-med: 260ms`, `--dur-done: 250ms`, `--ease-settle: cubic-bezier(.25,.6,.3,1)`, `--ease-spring: cubic-bezier(.22,1,.36,1)`.
 
 The font tokens differ from the mockup. They go in `@theme`:
 
@@ -85,10 +97,10 @@ The font tokens differ from the mockup. They go in `@theme`:
 New names to add to `@theme inline`, next to the existing ones:
 
 - Colours: `--color-danger-soft`, `--color-bubble-me`, `--color-bubble-me-fg`, `--color-scrim`.
-- Shadows: `--shadow-paper: var(--shadow)` and `--shadow-sheet: var(--shadow-lg)`.
-- Radii: `--radius-control: var(--radius)`, `--radius-panel: var(--radius-lg)` and `--radius-check: var(--check-radius)`.
+- Shadows: `--shadow-paper: var(--paper-shadow)` and `--shadow-sheet: var(--paper-shadow-lg)`.
+- Radii: `--radius-control: var(--paper-radius)`, `--radius-panel: var(--paper-radius-lg)` and `--radius-check: var(--check-radius)`.
 
-The durations and easings stay plain custom properties, used as `duration-(--dur-fast)` and `ease-(--ease-out)`, so Tailwind's own `ease-out` keeps its meaning. Every colour was checked against the four surfaces (`canvas`, `panel`, `raised`, `hover`). In both themes the text colours (`fg`, `fg-muted`, `accent`, `danger`) reach at least 5.60 to 1, and control borders at least 3.39 to 1 (see judging.md). The priority colours colour a dot next to `fg` text. If one is ever used for text, check it again: `--priority-high` on `--hover` is 4.53 to 1 in light.
+The durations and easings stay plain custom properties, used as `duration-(--dur-fast)` and `ease-(--ease-settle)`. None of the build's names is in Tailwind's default theme, so the existing utilities keep their meaning. Every colour was checked against the four surfaces (`canvas`, `panel`, `raised`, `hover`). In both themes the text colours (`fg`, `fg-muted`, `accent`, `danger`) reach at least 5.60 to 1, and control borders at least 3.39 to 1 (see judging.md). The priority colours colour a dot next to `fg` text. If one is ever used for text, check it again: `--priority-high` on `--hover` is 4.53 to 1 in light.
 
 ## Consequences
 
