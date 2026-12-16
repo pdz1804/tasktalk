@@ -9,7 +9,7 @@ import { mkdirSync, rmSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { chromium, type Browser, type Page } from '@playwright/test'
 import { build } from 'vite'
-import { mockScripts, scriptMessage } from '../src/server/ai/mock-scripts.ts'
+import { mockScripts, scriptMessage, type MockScriptName } from '../src/server/ai/mock-scripts.ts'
 import { DEMO_EMAIL, DEMO_PASSWORD, runSeed } from '../src/server/seed.ts'
 
 const PORT = 4314
@@ -26,7 +26,7 @@ const sizes = {
 type Theme = 'light' | 'dark'
 
 /** What the person types, and the script the test model plays for it. */
-const turns = [
+const turns: { say: string; script: MockScriptName; wait: string }[] = [
   {
     say: 'Add "Buy milk" and "Call the dentist", then mark the first one done',
     script: mockScripts.createTwoCompleteOne,
@@ -97,14 +97,14 @@ async function signIn(page: Page): Promise<void> {
 
 /** Plays the conversation: two receipts for new tasks, one for a done one, then a delete question. */
 async function chat(page: Page): Promise<void> {
-  let script: string = turns[0]!.script
+  let script: MockScriptName = mockScripts.greeting
   await page.route('**/api/chat', async (route) => {
     const body = route.request().postDataJSON() as {
       messages: { role: string; parts: { type: string; text?: string }[] }[]
     }
     const last = body.messages.findLast((message) => message.role === 'user')
     const text = last?.parts.find((part) => part.type === 'text')
-    if (text?.text) text.text = scriptMessage(script as never, undefined, text.text)
+    if (text?.text) text.text = scriptMessage(script, undefined, text.text)
     await route.continue({ postData: JSON.stringify(body) })
   })
   const chatPane = page.getByRole('complementary', { name: 'Chat' })
@@ -121,7 +121,11 @@ async function settle(page: Page): Promise<void> {
   await page.waitForLoadState('networkidle')
   await page.evaluate(() => document.fonts.ready.then(() => undefined))
   // The row a receipt points at is highlighted for two seconds; wait until that is over.
-  await page.waitForTimeout(2500)
+  await page.waitForFunction(() => !document.querySelector('[data-highlighted]'))
+  // A panel that just slid in is painted a little after it arrives: without this pause the picture
+  // can show empty cards.
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'))
+  await page.waitForTimeout(600)
 }
 
 async function shot(page: Page, name: string, theme: Theme): Promise<void> {

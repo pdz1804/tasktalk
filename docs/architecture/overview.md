@@ -165,7 +165,7 @@ All routes are under `/api`. Every route except the first four (health, sign-up,
 | `GET /chat/status` | Is a model configured | 200 `{ configured: boolean }` | 401 |
 | `POST /chat` | Stream the assistant's answer | 200 UI message stream | 400, 401, 403, 413, 429, 503 `MODEL_NOT_CONFIGURED` |
 
-Error body everywhere: `{ error: { code, message, fields? } }`. Codes: `VALIDATION_ERROR` 400, `UNAUTHENTICATED` and `INVALID_CREDENTIALS` 401, `FORBIDDEN_ORIGIN` and `PROTECTED` 403, `NOT_FOUND` 404, `EMAIL_TAKEN`, `LIMIT_REACHED` and `CONFLICT` 409, `PAYLOAD_TOO_LARGE` 413, `RATE_LIMITED` 429, `INTERNAL` 500 (no detail), `MODEL_NOT_CONFIGURED` 503. A model failure comes after the 200 stream began, so it is a stream `error` part and never an HTTP status. A row of another user is always `NOT_FOUND`.
+Error body everywhere: `{ error: { code, message, fields? } }`. Codes: `VALIDATION_ERROR` 400, `UNAUTHENTICATED` and `INVALID_CREDENTIALS` 401, `FORBIDDEN_ORIGIN` and `PROTECTED` 403, `NOT_FOUND` 404, `EMAIL_TAKEN`, `LIMIT_REACHED` and `CONFLICT` 409, `PAYLOAD_TOO_LARGE` 413, `RATE_LIMITED` 429, `INTERNAL` 500 (no detail), `MODEL_NOT_CONFIGURED` 503. A model failure comes after the 200 stream began, so it is a stream `error` part: `MODEL_ERROR` is in the shared code list with status 502, but no route answers with it. A row of another user is always `NOT_FOUND`.
 
 ## Web app
 

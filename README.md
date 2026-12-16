@@ -77,7 +77,7 @@ What each test proves is in the [test map](docs/architecture/tests.md).
 
 ## Screenshots
 
-Made by `npm run screenshots` from the running app, with made-up data. The assistant's replies come from the scripted test model, so no key is needed; the tools and the database behind them are the real ones.
+Made by `npm run screenshots` from the running app, with made-up data. The assistant's replies come from the scripted test model, which plays fixed steps and does not read the words, so no key is needed; the tools and the database behind them are the real ones.
 
 | Phone: tasks | Phone: chat |
 |---|---|

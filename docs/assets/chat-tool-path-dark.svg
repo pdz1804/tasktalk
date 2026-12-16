@@ -55,8 +55,8 @@
 <text class="el" x="750.0" y="265" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="500" fill="#a8a29e" text-anchor="middle">SQL</text>
 <rect class="lbl-bg" x="703.0" y="282" width="94" height="18" rx="9" fill="#1c1917" stroke="#44403c"/>
 <text class="el" x="750.0" y="295" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="500" fill="#a8a29e" text-anchor="middle">plain objects</text>
-<rect class="lbl-bg" x="226.0" y="312" width="56" height="18" rx="9" fill="#1c1917" stroke="#44403c"/>
-<text class="el" x="254.0" y="325" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="500" fill="#a8a29e" text-anchor="middle">receipt</text>
+<rect class="lbl-bg" x="194.5" y="312" width="119" height="18" rx="9" fill="#1c1917" stroke="#44403c"/>
+<text class="el" x="254.0" y="325" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="500" fill="#a8a29e" text-anchor="middle">receipt in stream</text>
 <rect x="12" y="378" width="856" height="196" rx="8" fill="none" stroke="#2dd4bf" stroke-dasharray="5 4"/>
 <rect class="lbl-bg" x="19.0" y="369" width="182" height="18" rx="9" fill="#1c1917" stroke="#44403c"/>
 <text class="el" x="110" y="382" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="500" fill="#2dd4bf" text-anchor="middle">when the call is deleteTask</text>
