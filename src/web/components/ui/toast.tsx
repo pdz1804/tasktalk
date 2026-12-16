@@ -39,8 +39,8 @@ export function Toaster() {
             if (!open) dismiss(entry.id)
           }}
           className={cn(
-            'relative rounded-md border bg-raised p-3 pr-11 text-fg shadow-lg',
-            entry.variant === 'error' ? 'border-danger' : 'border-line',
+            'relative animate-rise rounded-panel border bg-raised p-3 pr-11 text-fg shadow-sheet',
+            entry.variant === 'error' ? 'border-danger' : 'border-control',
           )}
         >
           <ToastPrimitive.Title className="font-medium">{entry.title}</ToastPrimitive.Title>
@@ -51,7 +51,7 @@ export function Toaster() {
           )}
           <ToastPrimitive.Close
             aria-label="Dismiss"
-            className="absolute top-1.5 right-1.5 inline-flex size-10 items-center justify-center rounded-md hover:bg-hover md:size-8"
+            className="absolute top-1.5 right-1.5 inline-flex size-10 items-center justify-center rounded-control hover:bg-hover md:size-8"
           >
             <X className="size-4" aria-hidden />
           </ToastPrimitive.Close>
