@@ -1,6 +1,6 @@
 ---
 title: v0.1.0, a task list you can talk to
-status: in-progress
+status: done
 release: v0.1.0
 created: 2026-12-16
 updated: 2026-12-17
