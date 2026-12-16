@@ -1,18 +1,20 @@
 import { Plus } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import type { ListTasksQuery } from '../../../shared/tasks.ts'
 import { EmptyState, ErrorState } from '../../components/empty-state.tsx'
 import { Button } from '../../components/ui/button.tsx'
 import { Skeleton } from '../../components/ui/skeleton.tsx'
 import { ApiError } from '../../lib/api.ts'
 import { dialogBus } from '../../lib/dialog-bus.ts'
+import { highlightStore } from '../../lib/highlight.ts'
 import { FilterBar } from './filter-bar.tsx'
 import { isFiltering, noFilters } from './filters.ts'
 import type { Filters } from './filters.ts'
 import { groupTasks } from './grouping.ts'
 import { useLabels, useProjects, useTaskList } from './queries.ts'
 import { TaskRow } from './task-row.tsx'
+import { revealOf } from './reveal.ts'
 import { useKeepFocus } from './use-keep-focus.ts'
 import { useToday } from './use-today.ts'
 import { viewPaths } from './views.ts'
@@ -79,7 +81,16 @@ export function TaskPage({ spec }: { spec: ViewSpec }) {
   const today = useToday()
   const heading = useRef<HTMLHeadingElement>(null)
   const keepFocus = useKeepFocus(heading)
-  const [filters, setFilters] = useState<Filters>(noFilters)
+  // Opened to show one task: nothing may filter it out, and it is flashed once it is listed.
+  const location = useLocation()
+  const reveal = revealOf(location.state)
+  const revealed = () => ({ ...noFilters, status: reveal?.status ?? noFilters.status })
+  const [filters, setFilters] = useState<Filters>(revealed)
+  const [entry, setEntry] = useState(location.key)
+  if (entry !== location.key) {
+    setEntry(location.key)
+    if (reveal) setFilters(revealed())
+  }
   const search = useSettled(filters.q.trim())
   const projects = useProjects()
   const labels = useLabels()
@@ -105,6 +116,14 @@ export function TaskPage({ spec }: { spec: ViewSpec }) {
   }
   // A label view cannot ask for its tasks until the labels have said what it is called.
   const list = useTaskList(params, spec.view !== 'label' || labelName !== undefined)
+
+  const flashed = useRef<string>(undefined)
+  const listed = list.data?.some((task) => task.id === reveal?.taskId) === true
+  useEffect(() => {
+    if (!reveal || !listed || flashed.current === location.key) return
+    flashed.current = location.key
+    highlightStore.highlight(reveal.taskId)
+  }, [reveal, listed, location.key])
 
   const gone = list.error instanceof ApiError && list.error.code === 'NOT_FOUND'
   if (spec.view === 'project' && gone) return <Missing what="Project" />

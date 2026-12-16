@@ -1,9 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
+import type { Label } from '../../../shared/labels.ts'
 import type { Priority, Task, UpdateTaskInput } from '../../../shared/tasks.ts'
 import { toast } from '../../components/ui/toast.tsx'
 import { ApiError, api, unwrap } from '../../lib/api.ts'
-import { invalidateAll } from '../../lib/query.ts'
+import { invalidateAll, queryKeys } from '../../lib/query.ts'
 import { taskListsKey } from './queries.ts'
 
 function patchCachedTask(client: QueryClient, taskId: string, patch: Partial<Task>): void {
@@ -12,10 +13,11 @@ function patchCachedTask(client: QueryClient, taskId: string, patch: Partial<Tas
   )
 }
 
-const isNotFound = (error: unknown) => error instanceof ApiError && error.code === 'NOT_FOUND'
+export const isNotFound = (error: unknown) =>
+  error instanceof ApiError && error.code === 'NOT_FOUND'
 
 /** A task that is gone is reported as such, and the lists are asked again so it leaves the screen. */
-function reportNotFound(client: QueryClient): void {
+export function reportNotFound(client: QueryClient): void {
   toast({ title: 'Task not found', description: 'The list has been refreshed.', variant: 'error' })
   void invalidateAll(client)
 }
@@ -94,6 +96,10 @@ export function useDeleteLabel() {
       if (!isNotFound(error)) throw error
     }
     // Not awaited: the caller leaves the label's page before the refreshed list says it is gone.
+    // The label is taken off the sidebar at once, so it is gone when the dialog gives focus back.
+    client.setQueryData<Label[]>(queryKeys.labels.all, (labels) =>
+      labels?.filter((label) => label.id !== labelId),
+    )
     void invalidateAll(client)
   }
 }

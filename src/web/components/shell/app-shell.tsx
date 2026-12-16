@@ -49,6 +49,13 @@ export function useLeaveMenu(): () => void {
   return useContext(LeaveMenu)
 }
 
+const LeaveChat = createContext<() => void>(() => {})
+
+/** Puts the chat slide-over away, for a chat that sends the person to something behind it. */
+export function useLeaveChat(): () => void {
+  return useContext(LeaveChat)
+}
+
 function Slot({ children, empty }: { children: ReactNode; empty?: string }) {
   return children ?? (empty ? <p className="p-4 text-fg-muted">{empty}</p> : null)
 }
@@ -240,7 +247,11 @@ export function AppShell() {
           </Button>
         </div>
         <Slot empty="Chat is not installed in this build.">
-          {ChatPanel ? <ChatPanel /> : undefined}
+          {ChatPanel ? (
+            <LeaveChat value={closeChat}>
+              <ChatPanel />
+            </LeaveChat>
+          ) : undefined}
         </Slot>
       </aside>
 

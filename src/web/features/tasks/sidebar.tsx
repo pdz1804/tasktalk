@@ -13,6 +13,7 @@ import {
 import { cn } from '../../lib/cn.ts'
 import { dialogBus } from '../../lib/dialog-bus.ts'
 import type { DialogRequest } from '../../lib/dialog-bus.ts'
+import { focusAfterDialog } from './focus-after-delete.ts'
 import { useDeleteLabel } from './mutations.ts'
 import { useLabels, useProjects, useTaskCounts } from './queries.ts'
 import { useToday } from './use-today.ts'
@@ -125,7 +126,20 @@ export function TaskSidebar() {
     confirmLabel: 'Delete label',
     destructive: true,
     onConfirm: async () => {
+      // Picked before the delete: the neighbour's menu, else the Inbox when it was the only label.
+      const rows = labels.data ?? []
+      const at = rows.findIndex((label) => label.id === id)
+      const next = rows[at + 1] ?? rows[at - 1]
+      const triggerOf = (labelId: string) =>
+        document.querySelector<HTMLElement>(`[data-label="${labelId}"] button`)
+      const leaving = triggerOf(id)
       await deleteLabel(id)
+      focusAfterDialog(
+        leaving,
+        () =>
+          (next && triggerOf(next.id)) ??
+          document.querySelector<HTMLElement>(`#sidebar a[href="${viewPaths.inbox}"]`),
+      )
       if (openLabel === id) void navigate(viewPaths.inbox)
     },
   })
@@ -204,7 +218,7 @@ export function TaskSidebar() {
           <Heading id="sidebar-labels">Labels</Heading>
           <ul aria-labelledby="sidebar-labels">
             {labels.data.map((label) => (
-              <li key={label.id} className="flex items-center gap-1">
+              <li key={label.id} data-label={label.id} className="flex items-center gap-1">
                 <Entry
                   to={viewPaths.label(label.id)}
                   icon={Tag}
