@@ -1,4 +1,4 @@
-import { ListChecks, Menu, MessageSquare, X } from 'lucide-react'
+import { CircleCheck, ListChecks, Menu, MessageSquare, X } from 'lucide-react'
 import {
   createContext,
   Suspense,
@@ -65,6 +65,19 @@ export function useLeaveChat(): () => void {
   return useContext(LeaveChat)
 }
 
+/** A tab of the bottom bar; the current one is underlined in ink. */
+const tabStyles = (current: boolean) =>
+  cn(
+    'flex flex-col items-center justify-center gap-0.5 text-xs',
+    current ? 'font-semibold text-fg shadow-[inset_0_2px_0_var(--accent)]' : 'text-fg-muted',
+  )
+
+function Wordmark({ className }: { className?: string }) {
+  return (
+    <span className={cn('font-display text-[1.375rem] font-semibold', className)}>TaskTalk</span>
+  )
+}
+
 function Slot({ children, empty }: { children: ReactNode; empty?: string }) {
   return children ?? (empty ? <p className="p-4 text-fg-muted">{empty}</p> : null)
 }
@@ -114,7 +127,7 @@ export function AppShell() {
       <a
         inert={inertMain || inertSidebar}
         href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[70] focus:rounded-md focus:bg-raised focus:px-3 focus:py-2"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[70] focus:rounded-control focus:bg-raised focus:px-3 focus:py-2"
       >
         Skip to content
       </a>
@@ -127,13 +140,20 @@ export function AppShell() {
         data-open={menuOpen}
         inert={inertSidebar}
         className={cn(
-          'flex w-72 max-w-[85vw] shrink-0 flex-col border-r border-line bg-panel transition-[transform,visibility] duration-200 outline-none',
-          'max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:-translate-x-full max-md:invisible max-md:data-[open=true]:visible max-md:data-[open=true]:translate-x-0',
+          'flex w-72 max-w-[85vw] shrink-0 flex-col border-r border-line bg-panel outline-none transition-[transform,visibility] duration-(--dur-med) ease-(--ease-settle)',
+          'max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:-translate-x-full max-md:invisible max-md:data-[open=true]:visible max-md:data-[open=true]:translate-x-0 max-md:data-[open=true]:shadow-sheet',
+          'max-md:pb-[env(safe-area-inset-bottom)]',
           'md:w-60',
         )}
       >
-        <div className="flex h-12 shrink-0 items-center px-4 text-base font-semibold md:h-14">
-          TaskTalk
+        <div className="flex h-12 shrink-0 items-center gap-2 px-4 md:h-14">
+          <span
+            aria-hidden
+            className="flex size-7 shrink-0 items-center justify-center rounded-full border-[1.5px] border-accent text-accent"
+          >
+            <CircleCheck className="size-4" />
+          </span>
+          <Wordmark />
         </div>
         <nav aria-label="Views" className="min-h-0 flex-1 overflow-y-auto px-2">
           <LeaveMenu value={leaveMenu}>
@@ -163,7 +183,7 @@ export function AppShell() {
           closeChat()
         }}
         className={cn(
-          'fixed inset-0 z-30 hidden bg-black/40',
+          'fixed inset-0 z-30 hidden bg-scrim',
           'max-md:data-[menu=true]:block md:max-lg:data-[chat=true]:block',
         )}
       />
@@ -171,7 +191,7 @@ export function AppShell() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header
           inert={inertMain}
-          className="flex h-12 shrink-0 items-center gap-1 border-b border-line px-2 lg:hidden"
+          className="flex h-12 shrink-0 items-center gap-1 border-b border-line bg-canvas px-2 lg:hidden"
         >
           <Button
             variant="ghost"
@@ -184,7 +204,7 @@ export function AppShell() {
           >
             <Menu className="size-5" aria-hidden />
           </Button>
-          <span className="font-semibold md:hidden">TaskTalk</span>
+          <Wordmark className="md:hidden" />
           <Button
             variant="ghost"
             className="ml-auto max-md:hidden"
@@ -211,16 +231,13 @@ export function AppShell() {
         <nav
           aria-label="Panels"
           inert={menuCovers}
-          className="grid h-14 shrink-0 grid-cols-2 border-t border-line bg-panel md:hidden"
+          className="grid min-h-14 shrink-0 grid-cols-2 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] md:hidden"
         >
           <button
             type="button"
             aria-current={chatOpen ? undefined : 'page'}
             onClick={closeChat}
-            className={cn(
-              'flex flex-col items-center justify-center gap-0.5 text-xs',
-              chatOpen ? 'text-fg-muted' : 'font-semibold text-accent',
-            )}
+            className={tabStyles(!chatOpen)}
           >
             <ListChecks className="size-5" aria-hidden />
             Tasks
@@ -230,10 +247,7 @@ export function AppShell() {
             aria-controls="chat"
             aria-current={chatOpen ? 'page' : undefined}
             onClick={() => setChatOpen(true)}
-            className={cn(
-              'flex flex-col items-center justify-center gap-0.5 text-xs',
-              chatOpen ? 'font-semibold text-accent' : 'text-fg-muted',
-            )}
+            className={tabStyles(chatOpen)}
           >
             <MessageSquare className="size-5" aria-hidden />
             Chat
@@ -249,11 +263,11 @@ export function AppShell() {
         data-open={chatOpen}
         inert={inertChat}
         className={cn(
-          'flex min-h-0 flex-col bg-panel outline-none transition-[transform,visibility] duration-200',
+          'flex min-h-0 flex-col bg-panel outline-none transition-[transform,visibility] duration-(--dur-med) ease-(--ease-settle)',
           // Phone: fills the page above the bottom bar.
-          'max-lg:invisible max-lg:fixed max-lg:inset-x-0 max-lg:top-0 max-lg:bottom-14 max-lg:z-30 max-lg:data-[open=true]:visible',
+          'max-lg:invisible max-lg:fixed max-lg:inset-x-0 max-lg:top-0 max-lg:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] max-lg:z-30 max-lg:data-[open=true]:visible',
           // Tablet: a 380 px panel from the right edge.
-          'md:max-lg:inset-x-auto md:max-lg:right-0 md:max-lg:bottom-0 md:max-lg:z-40 md:max-lg:w-[380px] md:max-lg:max-w-full md:max-lg:translate-x-full md:max-lg:border-l md:max-lg:border-line md:max-lg:data-[open=true]:translate-x-0',
+          'md:max-lg:inset-x-auto md:max-lg:right-0 md:max-lg:bottom-0 md:max-lg:z-40 md:max-lg:w-[380px] md:max-lg:max-w-full md:max-lg:translate-x-full md:max-lg:border-l md:max-lg:border-control md:max-lg:data-[open=true]:translate-x-0 md:max-lg:data-[open=true]:shadow-sheet',
           // Desktop: the third pane.
           'lg:w-[380px] lg:shrink-0 lg:border-l lg:border-line',
         )}
@@ -277,7 +291,10 @@ export function AppShell() {
       </aside>
 
       {overlays.map((Overlay, index) => (
-        <PartBoundary key={index} className="fixed inset-x-0 top-0 z-[70] bg-raised">
+        <PartBoundary
+          key={index}
+          className="fixed inset-x-0 top-0 z-[70] border-b border-control bg-raised shadow-paper"
+        >
           <Suspense fallback={null}>
             <Overlay />
           </Suspense>

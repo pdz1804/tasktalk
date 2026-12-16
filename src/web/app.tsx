@@ -39,7 +39,7 @@ export function App({ registry = installed, queryClient = appQueryClient, router
       <ThemeProvider>
         <RegistryContext value={registry}>
           <RouterProvider router={router} />
-          <PartBoundary className="fixed inset-x-0 top-0 z-[70] bg-raised">
+          <PartBoundary className="fixed inset-x-0 top-0 z-[70] border-b border-control bg-raised shadow-paper">
             <Suspense fallback={null}>
               <Toaster />
             </Suspense>
