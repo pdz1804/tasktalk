@@ -89,7 +89,7 @@ Chat tool path:
 
 Live-update path (no websocket, no polling):
 
-1. When a tool result with `ok: true` and a `receipt` reaches the browser inside the stream, the chat feature calls `queryClient.invalidateQueries` for tasks, projects and labels, and stores the receipt's task id in the highlight store of the web foundation.
+1. When a tool result with `ok: true` and a `receipt` reaches the browser inside the stream, the chat feature calls the foundation's `invalidateAll` (it refreshes tasks, projects, labels and `/tasks/counts`), and stores the receipt's task id in the highlight store of the web foundation.
 2. react-query refetches the visible list through the normal REST path, so the list shows exactly what the database holds, not what the model said.
 3. The row with the stored id scrolls into view and is highlighted for 2 seconds. Clicking a receipt sets the same id.
 
@@ -185,7 +185,7 @@ Error body everywhere: `{ error: { code, message, fields? } }`. Codes: `VALIDATI
 | Database file missing or folder unwritable | Server refuses to start with a message | Nothing | Create the folder or fix rights; `npm run dev` creates `data` | Start-up error |
 | Migration fails | Server refuses to start | Nothing (a failed migration runs in a transaction) | Restore the file from backup, fix the migration | Start-up error |
 | Two writes at once | The second waits up to 5 seconds (busy timeout), then fails with 500 `INTERNAL` | Nothing | Retry | Busy-timeout error in the log |
-| Server restarts | Still signed in; open chat loses its conversation | The chat tab's history, a pending approval | Write again | By design |
+| Server restarts | Still signed in when `SESSION_SECRET` is set (in development without one, a random secret is made per process and people sign in again); open chat loses its conversation | The chat tab's history, a pending approval | Write again | By design |
 | Cookie is stolen | The thief is signed in until sign-out or 30 days | Account access | Sign out; the session row is deleted | none beyond the log of sign-ins; accepted for v0.1.0 |
 | Hostile input (long strings, wrong types, huge body, script in a title) | A validation message, or text shown as plain text | Nothing | None needed | Refusal tests in the [test map](tests.md) |
 
