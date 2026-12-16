@@ -44,8 +44,8 @@ Run `git config core.hooksPath .githooks` once after cloning to turn on the comm
 - Comments explain why, never what. No dead code, no to-do marker without a link.
 - Conventional Commits, and the last line of every commit message is the owner's `Co-authored-by:` trailer (the commit-msg hook checks it). No tool or AI attribution lines.
 - Work goes through pull requests and issues (`"tracker": "github"`). Merge only when the merge gate says ready: `node ~/.pdz/harness/scripts/pdz.mjs merge-gate --pr <n>`.
-- `src/shared/` imports nothing from `src/server/` or `src/web/`; the two apps never import each other.
-- The model provider key is read from the environment only (`.env`, never committed). Tests never call a real model: they use the AI SDK mock provider.
+- `src/shared/` imports nothing from `src/server/` or `src/web/`; the two apps never import each other, except that `src/web` imports the type `AppType`.
+- The model provider key is read from the environment only (`.env`, never committed). Tests never call a real model: they use the AI SDK mock provider. The one exception is `tests/live`, which runs only when `AI_API_KEY` is set on the owner's computer and is skipped in CI.
 - Never edit an applied file in `drizzle/`: add a new migration.
 - Local ports are fixed: API 4310, web 4311.
 
