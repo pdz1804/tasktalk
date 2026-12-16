@@ -1,0 +1,448 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { tasks } from '../../../src/server/db/schema.ts'
+import { listLabels } from '../../../src/server/services/labels.ts'
+import { createProject, deleteProject } from '../../../src/server/services/projects.ts'
+import {
+  completeTask,
+  createTask,
+  deleteTask,
+  getTask,
+  listTasks,
+  reopenTask,
+  taskCounts,
+  updateTask,
+} from '../../../src/server/services/tasks.ts'
+import type { Database } from '../../../src/server/types.ts'
+import type { CreateTaskInput, UpdateTaskInput } from '../../../src/shared/tasks.ts'
+import {
+  createTestDatabase,
+  createTestUser,
+  expectRefused,
+  type TestUser,
+} from '../../helpers/db.ts'
+
+const today = '2026-12-16'
+
+let db: Database
+let ann: TestUser
+let bob: TestUser
+
+beforeEach(() => {
+  db = createTestDatabase()
+  ann = createTestUser(db)
+  bob = createTestUser(db)
+})
+
+const titles = (list: { title: string }[]) => list.map((task) => task.title)
+
+describe('creating a task', () => {
+  it('needs only a title: Inbox, medium, open, no date, no labels', () => {
+    const task = createTask(db, ann.id, { title: '  Pay rent  ' })
+    expect(task).toMatchObject({
+      title: 'Pay rent',
+      projectId: ann.inboxId,
+      projectName: 'Inbox',
+      notes: null,
+      dueDate: null,
+      priority: 'medium',
+      status: 'open',
+      completedAt: null,
+      labels: [],
+    })
+    expect(getTask(db, ann.id, task.id)).toEqual(task)
+  })
+
+  it('keeps every optional field', () => {
+    const home = createProject(db, ann.id, { name: 'Home' })
+    const task = createTask(db, ann.id, {
+      title: 'Fix tap',
+      notes: 'Call the plumber',
+      dueDate: '2026-12-20',
+      priority: 'urgent',
+      projectId: home.id,
+      labels: ['b-label', 'A-label'],
+    })
+    expect(task).toMatchObject({
+      notes: 'Call the plumber',
+      dueDate: '2026-12-20',
+      priority: 'urgent',
+      projectName: 'Home',
+      labels: ['A-label', 'b-label'],
+    })
+  })
+
+  it('stores hostile text unchanged', () => {
+    const title = "<img src=x onerror=alert(1)> '; drop table tasks; --"
+    expect(createTask(db, ann.id, { title }).title).toBe(title)
+    expect(listTasks(db, ann.id, { today })).toHaveLength(1)
+  })
+
+  const bad: [string, Partial<CreateTaskInput>][] = [
+    ['an empty title', { title: '' }],
+    ['a title of 201 characters', { title: 'x'.repeat(201) }],
+    ['notes over 2000 characters', { notes: 'x'.repeat(2001) }],
+    ['the date 2026-02-30', { dueDate: '2026-02-30' }],
+    ['the date tomorrow', { dueDate: 'tomorrow' }],
+    ['the date 2026-1-1', { dueDate: '2026-1-1' }],
+    ['the priority critical', { priority: 'critical' as never }],
+    ['six labels', { labels: ['a', 'b', 'c', 'd', 'e', 'f'] }],
+    ['a label of 31 characters', { labels: ['x'.repeat(31)] }],
+  ]
+  it.each(bad)('refuses %s and changes nothing', (_name, patch) => {
+    createTask(db, ann.id, { title: 'existing' })
+    expectRefused(db, 'VALIDATION_ERROR', () => createTask(db, ann.id, { title: 'ok', ...patch }))
+  })
+
+  it('refuses the project of another person like an unknown one, and adds no label', () => {
+    const theirs = createProject(db, bob.id, { name: 'Theirs' })
+    const foreign = expectRefused(db, 'NOT_FOUND', () =>
+      createTask(db, ann.id, { title: 'x', projectId: theirs.id, labels: ['new'] }),
+    )
+    const missing = expectRefused(db, 'NOT_FOUND', () =>
+      createTask(db, ann.id, { title: 'x', projectId: 'no-such-id', labels: ['new'] }),
+    )
+    expect(foreign.message).toBe(missing.message)
+    expect(listLabels(db, ann.id)).toEqual([])
+  })
+
+  it('refuses the 10,001st task when 10,000 rows were written directly', () => {
+    db.$client
+      .prepare(
+        `with recursive n(i) as (select 1 union all select i + 1 from n where i < 10000)
+         insert into tasks (id, user_id, project_id, title, created_at, updated_at)
+         select 'bulk-' || i, ?, ?, 't' || i, ?, ? from n`,
+      )
+      .run(ann.id, ann.inboxId, '2026-12-16T00:00:00.000Z', '2026-12-16T00:00:00.000Z')
+    expectRefused(db, 'LIMIT_REACHED', () => createTask(db, ann.id, { title: 'one too many' }))
+    expect(createTask(db, bob.id, { title: 'bob is fine' }).title).toBe('bob is fine')
+  })
+})
+
+describe('updating a task', () => {
+  let id: string
+  beforeEach(() => {
+    id = createTask(db, ann.id, {
+      title: 'Old',
+      notes: 'some notes',
+      dueDate: '2026-12-20',
+      priority: 'low',
+      labels: ['one', 'two'],
+    }).id
+  })
+
+  it('changes only what is given', () => {
+    const task = updateTask(db, ann.id, id, { title: 'New', priority: 'high' })
+    expect(task).toMatchObject({
+      title: 'New',
+      priority: 'high',
+      notes: 'some notes',
+      dueDate: '2026-12-20',
+      labels: ['one', 'two'],
+    })
+  })
+
+  it('clears the due date and the notes with null', () => {
+    expect(updateTask(db, ann.id, id, { dueDate: null, notes: null })).toMatchObject({
+      dueDate: null,
+      notes: null,
+    })
+  })
+
+  it('moves the task to another project', () => {
+    const home = createProject(db, ann.id, { name: 'Home' })
+    expect(updateTask(db, ann.id, id, { projectId: home.id })).toMatchObject({
+      projectId: home.id,
+      projectName: 'Home',
+    })
+  })
+
+  it('replaces the labels, and an empty list removes them all', () => {
+    expect(updateTask(db, ann.id, id, { labels: ['TWO', 'three'] }).labels).toEqual([
+      'three',
+      'two',
+    ])
+    expect(updateTask(db, ann.id, id, { labels: [] }).labels).toEqual([])
+  })
+
+  it('moves the update time and keeps the creation time', () => {
+    const before = getTask(db, ann.id, id)
+    const after = updateTask(db, ann.id, id, { title: 'Newer' })
+    expect(after.createdAt).toBe(before.createdAt)
+    expect(after.updatedAt >= before.updatedAt).toBe(true)
+  })
+
+  const bad: [string, UpdateTaskInput][] = [
+    ['an empty update', {}],
+    ['an empty title', { title: '' }],
+    ['a title of 201 characters', { title: 'x'.repeat(201) }],
+    ['bad notes', { notes: 'x'.repeat(2001) }],
+    ['the date 2026-02-30', { dueDate: '2026-02-30' }],
+    ['the priority critical', { priority: 'critical' as never }],
+    ['six labels', { labels: ['a', 'b', 'c', 'd', 'e', 'f'] }],
+  ]
+  it.each(bad)('refuses %s and keeps every old value', (_name, patch) => {
+    expectRefused(db, 'VALIDATION_ERROR', () => updateTask(db, ann.id, id, { ...patch }))
+  })
+
+  it('refuses a good change together with a bad one as a whole', () => {
+    expectRefused(db, 'VALIDATION_ERROR', () =>
+      updateTask(db, ann.id, id, { title: 'Changed', dueDate: 'soon' }),
+    )
+    expect(getTask(db, ann.id, id).title).toBe('Old')
+  })
+
+  it('refuses a foreign or unknown task, and a foreign project, the same way', () => {
+    const theirs = createTask(db, bob.id, { title: 'theirs' })
+    const theirProject = createProject(db, bob.id, { name: 'Theirs' })
+    const foreign = expectRefused(db, 'NOT_FOUND', () =>
+      updateTask(db, ann.id, theirs.id, { title: 'mine' }),
+    )
+    const missing = expectRefused(db, 'NOT_FOUND', () =>
+      updateTask(db, ann.id, 'no-such-id', { title: 'mine' }),
+    )
+    expect(foreign.message).toBe(missing.message)
+    expectRefused(db, 'NOT_FOUND', () =>
+      updateTask(db, ann.id, id, { title: 'x', projectId: theirProject.id }),
+    )
+    expectRefused(db, 'NOT_FOUND', () =>
+      updateTask(db, ann.id, id, { projectId: 'no-such-id', labels: ['fresh'] }),
+    )
+    expect(getTask(db, bob.id, theirs.id).title).toBe('theirs')
+  })
+
+  it('refuses a new label over the 100 label limit and keeps the old labels', () => {
+    for (let index = 0; index < 98; index += 1) {
+      createTask(db, ann.id, { title: `t${index}`, labels: [`L${index}`] })
+    }
+    expectRefused(db, 'LIMIT_REACHED', () =>
+      updateTask(db, ann.id, id, { labels: ['x1', 'x2', 'x3'] }),
+    )
+    expect(getTask(db, ann.id, id).labels).toEqual(['one', 'two'])
+  })
+})
+
+describe('completing and reopening', () => {
+  it('completes with a time, reopens clearing it', () => {
+    const { id } = createTask(db, ann.id, { title: 'a' })
+    const done = completeTask(db, ann.id, id)
+    expect(done.status).toBe('done')
+    expect(done.completedAt).toEqual(expect.any(String))
+    const open = reopenTask(db, ann.id, id)
+    expect(open).toMatchObject({ status: 'open', completedAt: null })
+  })
+
+  it('does nothing and raises nothing for a done task completed again or an open one reopened', () => {
+    const { id } = createTask(db, ann.id, { title: 'a' })
+    expect(reopenTask(db, ann.id, id).updatedAt).toBe(getTask(db, ann.id, id).updatedAt)
+    const first = completeTask(db, ann.id, id)
+    expect(completeTask(db, ann.id, id)).toEqual(first)
+  })
+
+  it('answers a foreign id like a missing one', () => {
+    const theirs = createTask(db, bob.id, { title: 'theirs' })
+    expectRefused(db, 'NOT_FOUND', () => completeTask(db, ann.id, theirs.id))
+    expectRefused(db, 'NOT_FOUND', () => reopenTask(db, ann.id, theirs.id))
+    expectRefused(db, 'NOT_FOUND', () => completeTask(db, ann.id, 'no-such-id'))
+  })
+})
+
+describe('deleting a task', () => {
+  it('removes it from every view and its label links, and keeps the labels', () => {
+    const { id } = createTask(db, ann.id, { title: 'a', labels: ['x'] })
+    deleteTask(db, ann.id, id)
+    expect(listTasks(db, ann.id, { today, status: 'all' })).toEqual([])
+    expect(listLabels(db, ann.id).map((l) => l.name)).toEqual(['x'])
+  })
+
+  it('refuses a task already deleted, a foreign one and an unknown one', () => {
+    const mine = createTask(db, ann.id, { title: 'a' })
+    const theirs = createTask(db, bob.id, { title: 'theirs' })
+    deleteTask(db, ann.id, mine.id)
+    expectRefused(db, 'NOT_FOUND', () => deleteTask(db, ann.id, mine.id))
+    expectRefused(db, 'NOT_FOUND', () => deleteTask(db, ann.id, theirs.id))
+    expectRefused(db, 'NOT_FOUND', () => deleteTask(db, ann.id, 'no-such-id'))
+  })
+})
+
+describe('listing by view', () => {
+  beforeEach(() => {
+    const home = createProject(db, ann.id, { name: 'Home' })
+    const seed = (title: string, rest: Partial<CreateTaskInput> = {}) =>
+      createTask(db, ann.id, { title, ...rest })
+    seed('late', { dueDate: '2026-12-10', projectId: home.id })
+    seed('now', { dueDate: today })
+    seed('tomorrow', { dueDate: '2026-12-17' })
+    seed('far', { dueDate: '2027-02-01', projectId: home.id, labels: ['Errand'] })
+    seed('undated')
+    const done = seed('finished', { dueDate: today })
+    completeTask(db, ann.id, done.id)
+  })
+
+  it('Inbox: open tasks of the Inbox', () => {
+    expect(titles(listTasks(db, ann.id, { view: 'inbox', today }))).toEqual([
+      'now',
+      'tomorrow',
+      'undated',
+    ])
+  })
+
+  it('Today: open tasks due today or earlier, in any project', () => {
+    expect(titles(listTasks(db, ann.id, { view: 'today', today }))).toEqual(['late', 'now'])
+  })
+
+  it('Upcoming: open tasks due after today', () => {
+    expect(titles(listTasks(db, ann.id, { view: 'upcoming', today }))).toEqual(['tomorrow', 'far'])
+  })
+
+  it('a project: its open tasks; a label: its open tasks, found in any letter case', () => {
+    const home =
+      db
+        .select()
+        .from(tasks)
+        .all()
+        .find((t) => t.title === 'late')?.projectId ?? ''
+    expect(titles(listTasks(db, ann.id, { view: 'project', projectId: home, today }))).toEqual([
+      'late',
+      'far',
+    ])
+    expect(titles(listTasks(db, ann.id, { view: 'label', label: 'eRRand', today }))).toEqual([
+      'far',
+    ])
+    expect(listTasks(db, ann.id, { view: 'label', label: 'unknown', today })).toEqual([])
+  })
+
+  it('sorts by due date with no date last, then priority urgent first, then title', () => {
+    createTask(db, ann.id, { title: 'b second', dueDate: today, priority: 'low' })
+    createTask(db, ann.id, { title: 'A first', dueDate: today, priority: 'urgent' })
+    createTask(db, ann.id, { title: 'c', dueDate: today, priority: 'low' })
+    createTask(db, ann.id, { title: 'a', dueDate: today, priority: 'low' })
+    expect(titles(listTasks(db, ann.id, { view: 'today', today }))).toEqual([
+      'late',
+      'A first',
+      'now',
+      'a',
+      'b second',
+      'c',
+    ])
+  })
+
+  it('a status other than open overrides the open-only rule of a view', () => {
+    expect(titles(listTasks(db, ann.id, { view: 'today', today, status: 'done' }))).toEqual([
+      'finished',
+    ])
+    expect(titles(listTasks(db, ann.id, { view: 'today', today, status: 'all' }))).toEqual([
+      'late',
+      'finished',
+      'now',
+    ])
+    expect(titles(listTasks(db, ann.id, { today, status: 'done' }))).toEqual(['finished'])
+  })
+
+  it('combines filters: priority, due range, limit', () => {
+    createTask(db, ann.id, { title: 'big', dueDate: '2026-12-18', priority: 'high' })
+    expect(titles(listTasks(db, ann.id, { today, priority: 'high' }))).toEqual(['big'])
+    expect(
+      titles(listTasks(db, ann.id, { today, dueFrom: '2026-12-16', dueTo: '2026-12-17' })),
+    ).toEqual(['now', 'tomorrow'])
+    expect(titles(listTasks(db, ann.id, { today, limit: 2 }))).toEqual(['late', 'now'])
+  })
+
+  it('gives every task its project name and its labels', () => {
+    const far = listTasks(db, ann.id, { today }).find((t) => t.title === 'far')
+    expect(far).toMatchObject({ projectName: 'Home', labels: ['Errand'] })
+  })
+
+  it('refuses a bad query and changes nothing', () => {
+    const query = (value: object) => () => listTasks(db, ann.id, value as never)
+    expectRefused(db, 'VALIDATION_ERROR', query({ today, view: 'someday' }))
+    expectRefused(db, 'VALIDATION_ERROR', query({ today, view: 'project' }))
+    expectRefused(db, 'VALIDATION_ERROR', query({ today, view: 'label' }))
+    expectRefused(db, 'VALIDATION_ERROR', query({ today, status: 'maybe' }))
+    expectRefused(db, 'VALIDATION_ERROR', query({ today, q: 'x'.repeat(101) }))
+    expectRefused(db, 'VALIDATION_ERROR', query({}))
+    expectRefused(db, 'VALIDATION_ERROR', query({ today: '16-12-2026' }))
+  })
+
+  it('answers 404 for an unknown or foreign project, never an empty list', () => {
+    const theirs = createProject(db, bob.id, { name: 'Theirs' })
+    expectRefused(db, 'NOT_FOUND', () =>
+      listTasks(db, ann.id, { view: 'project', projectId: theirs.id, today }),
+    )
+    expectRefused(db, 'NOT_FOUND', () => listTasks(db, ann.id, { projectId: 'no-such-id', today }))
+  })
+})
+
+describe('searching', () => {
+  it('finds words in the title or the notes, ignoring letter case, and combines with filters', () => {
+    createTask(db, ann.id, { title: 'Buy MILK', priority: 'high' })
+    createTask(db, ann.id, { title: 'Tidy', notes: 'then buy milk again' })
+    createTask(db, ann.id, { title: 'Walk' })
+    expect(titles(listTasks(db, ann.id, { today, q: 'milk' }))).toEqual(['Buy MILK', 'Tidy'])
+    expect(titles(listTasks(db, ann.id, { today, q: 'MiLk', priority: 'high' }))).toEqual([
+      'Buy MILK',
+    ])
+    expect(listTasks(db, ann.id, { today, q: 'nothing like this' })).toEqual([])
+  })
+
+  it('ignores letter case beyond ASCII, and treats % _ and quotes as plain text', () => {
+    createTask(db, ann.id, { title: 'Ăn PHỞ ở quán' })
+    createTask(db, ann.id, { title: '100% sure_thing' })
+    createTask(db, ann.id, { title: "it's here" })
+    expect(titles(listTasks(db, ann.id, { today, q: 'phở' }))).toEqual(['Ăn PHỞ ở quán'])
+    expect(titles(listTasks(db, ann.id, { today, q: '100%' }))).toEqual(['100% sure_thing'])
+    expect(titles(listTasks(db, ann.id, { today, q: '%' }))).toEqual(['100% sure_thing'])
+    expect(titles(listTasks(db, ann.id, { today, q: "it's" }))).toEqual(["it's here"])
+  })
+
+  it('treats a blank search as no search', () => {
+    createTask(db, ann.id, { title: 'one' })
+    expect(listTasks(db, ann.id, { today, q: '   ' })).toHaveLength(1)
+  })
+})
+
+describe('counts for the sidebar', () => {
+  it('counts open tasks of the Inbox, due today or earlier, and due later', () => {
+    const home = createProject(db, ann.id, { name: 'Home' })
+    createTask(db, ann.id, { title: 'a', dueDate: '2026-12-01' })
+    createTask(db, ann.id, { title: 'b', dueDate: today, projectId: home.id })
+    createTask(db, ann.id, { title: 'c', dueDate: '2026-12-30' })
+    createTask(db, ann.id, { title: 'd' })
+    const done = createTask(db, ann.id, { title: 'e', dueDate: today })
+    completeTask(db, ann.id, done.id)
+    expect(taskCounts(db, ann.id, { today })).toEqual({ inbox: 3, today: 2, upcoming: 1 })
+  })
+
+  it('is zero for a new person, and refuses a missing or bad today', () => {
+    expect(taskCounts(db, ann.id, { today })).toEqual({ inbox: 0, today: 0, upcoming: 0 })
+    expectRefused(db, 'VALIDATION_ERROR', () => taskCounts(db, ann.id, {} as never))
+    expectRefused(db, 'VALIDATION_ERROR', () => taskCounts(db, ann.id, { today: 'soon' }))
+  })
+})
+
+describe('two people', () => {
+  it('never see each other in a list, a search, a label view or the counts', () => {
+    createTask(db, bob.id, { title: 'secret milk', dueDate: today, labels: ['shared'] })
+    createTask(db, ann.id, { title: 'my milk', dueDate: today, labels: ['shared'] })
+    expect(titles(listTasks(db, ann.id, { today, status: 'all' }))).toEqual(['my milk'])
+    expect(titles(listTasks(db, ann.id, { today, q: 'milk' }))).toEqual(['my milk'])
+    expect(titles(listTasks(db, ann.id, { today, view: 'label', label: 'shared' }))).toEqual([
+      'my milk',
+    ])
+    expect(titles(listTasks(db, ann.id, { today, view: 'today' }))).toEqual(['my milk'])
+    expect(taskCounts(db, ann.id, { today })).toEqual({ inbox: 1, today: 1, upcoming: 0 })
+  })
+
+  it('cannot reach each other by task id in any function', () => {
+    const theirs = createTask(db, bob.id, { title: 'theirs' })
+    expectRefused(db, 'NOT_FOUND', () => getTask(db, ann.id, theirs.id))
+    expect(getTask(db, bob.id, theirs.id).title).toBe('theirs')
+  })
+
+  it('deleting a project of one does not move the tasks of the other', () => {
+    const shared = createProject(db, ann.id, { name: 'Same' })
+    const bobShared = createProject(db, bob.id, { name: 'Same' })
+    const bobTask = createTask(db, bob.id, { title: 'b', projectId: bobShared.id })
+    deleteProject(db, ann.id, shared.id)
+    expect(getTask(db, bob.id, bobTask.id).projectId).toBe(bobShared.id)
+  })
+})
