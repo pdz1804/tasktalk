@@ -1,0 +1,103 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { CircleAlert } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import type { FormEvent } from 'react'
+import { useNavigate } from 'react-router'
+import { Button } from '../../components/ui/button.tsx'
+import { apiFetch } from '../../lib/api.ts'
+import { invalidateMe } from '../../lib/query.ts'
+import { FormField } from './form-field.tsx'
+import { inputFailure, requestFailure } from './failures.ts'
+import type { Failure, FieldName } from './failures.ts'
+import { screens } from './screens.ts'
+import type { AuthMode } from './screens.ts'
+
+const noFailure: Failure = { fields: {} }
+
+export function AuthForm({ mode }: { mode: AuthMode }) {
+  const screen = screens[mode]
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const [values, setValues] = useState({ email: '', password: '' })
+  const [failure, setFailure] = useState<Failure>(noFailure)
+  const [sending, setSending] = useState(false)
+  const emailRef = useRef<HTMLInputElement>(null)
+  const passwordRef = useRef<HTMLInputElement>(null)
+
+  // Puts the cursor where the person has to act. A message about the whole form goes to the
+  // password, which is what gets retyped. Typing only removes messages, so it never moves focus.
+  const [refused, setRefused] = useState<Failure | null>(null)
+  useEffect(() => {
+    if (!refused) return
+    const target = refused.fields.email ? emailRef : passwordRef
+    target.current?.focus()
+  }, [refused])
+
+  function refuse(next: Failure) {
+    setFailure(next)
+    setRefused(next)
+  }
+
+  function change(name: FieldName, value: string) {
+    setValues((current) => ({ ...current, [name]: value }))
+    setFailure((current) => ({ ...current, fields: { ...current.fields, [name]: undefined } }))
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    const parsed = screen.schema.safeParse(values)
+    if (!parsed.success) return refuse(inputFailure(parsed.error))
+
+    setFailure(noFailure)
+    setSending(true)
+    try {
+      await apiFetch(screen.endpoint, { method: 'POST', json: parsed.data })
+    } catch (error) {
+      setSending(false)
+      return refuse(requestFailure(error))
+    }
+    // The guard on `/` must see the new session, not the cached "not signed in" answer.
+    await invalidateMe(queryClient)
+    await navigate('/', { replace: true })
+  }
+
+  return (
+    <form noValidate onSubmit={(event) => void submit(event)} className="mt-6 flex flex-col gap-4">
+      {failure.form && (
+        <p
+          role="alert"
+          className="flex items-start gap-2 rounded-md border border-danger px-3 py-2 text-danger"
+        >
+          <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+          {failure.form}
+        </p>
+      )}
+      <FormField
+        ref={emailRef}
+        label="Email"
+        type="email"
+        name="email"
+        autoComplete="email"
+        autoCapitalize="none"
+        spellCheck={false}
+        value={values.email}
+        error={failure.fields.email}
+        onChange={(event) => change('email', event.target.value)}
+      />
+      <FormField
+        ref={passwordRef}
+        label="Password"
+        type="password"
+        name="password"
+        autoComplete={screen.passwordAutoComplete}
+        hint={screen.passwordHint}
+        value={values.password}
+        error={failure.fields.password}
+        onChange={(event) => change('password', event.target.value)}
+      />
+      <Button type="submit" variant="primary" disabled={sending} className="mt-1 w-full">
+        {sending ? screen.submitting : screen.submit}
+      </Button>
+    </form>
+  )
+}
