@@ -1,0 +1,201 @@
+import { CalendarDays, CalendarRange, Ellipsis, Folder, Inbox, Plus, Tag } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { NavLink, useMatch, useNavigate } from 'react-router'
+import { Button } from '../../components/ui/button.tsx'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../../components/ui/dropdown-menu.tsx'
+import { cn } from '../../lib/cn.ts'
+import { dialogBus } from '../../lib/dialog-bus.ts'
+import { useDeleteLabel } from './mutations.ts'
+import { useLabels, useProjects, useTaskCounts } from './queries.ts'
+import { useToday } from './use-today.ts'
+import { viewPaths } from './views.ts'
+
+interface EntryProps {
+  to: string
+  icon: typeof Inbox
+  name: string
+  /** Open tasks behind the entry, once known. */
+  count: number | undefined
+}
+
+function Entry({ to, icon: Icon, name, count }: EntryProps) {
+  return (
+    <NavLink
+      to={to}
+      className={({ isActive }) =>
+        cn(
+          'flex h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-2 hover:bg-hover md:h-8',
+          isActive && 'bg-accent-soft font-semibold',
+        )
+      }
+    >
+      <Icon className="size-4 shrink-0 text-fg-muted" aria-hidden />
+      <span className="min-w-0 flex-1 truncate">{name}</span>
+      {count !== undefined && (
+        <>
+          <span aria-hidden className="tabular text-xs text-fg-muted">
+            {count}
+          </span>
+          <span className="sr-only">, {count} open</span>
+        </>
+      )}
+    </NavLink>
+  )
+}
+
+function RowMenu({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label={label}>
+          <Ellipsis className="size-4" aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">{children}</DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+function Heading({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <h2 id={id} className="px-2 pt-4 pb-1 text-xs font-semibold text-fg-muted">
+      {children}
+    </h2>
+  )
+}
+
+export function TaskSidebar() {
+  const today = useToday()
+  const counts = useTaskCounts(today)
+  const projects = useProjects()
+  const labels = useLabels()
+  const deleteLabel = useDeleteLabel()
+  const navigate = useNavigate()
+  const openProject = useMatch('/projects/:projectId')?.params.projectId
+  const openLabel = useMatch('/labels/:labelId')?.params.labelId
+  const failed = [counts, projects, labels].filter((query) => query.isError)
+
+  const confirmLabelDelete = (id: string, name: string) =>
+    dialogBus.open({
+      kind: 'confirm',
+      title: `Delete the label "${name}"?`,
+      description: 'It is removed from its tasks. No task is deleted.',
+      confirmLabel: 'Delete label',
+      destructive: true,
+      onConfirm: async () => {
+        await deleteLabel(id)
+        if (openLabel === id) void navigate(viewPaths.inbox)
+      },
+    })
+
+  return (
+    <div className="flex flex-col pb-2">
+      <Button
+        className="mb-2 justify-start"
+        onClick={() =>
+          dialogBus.open({
+            kind: 'task',
+            mode: 'create',
+            ...(openProject ? { projectId: openProject } : {}),
+          })
+        }
+      >
+        <Plus className="size-4" aria-hidden />
+        Add task
+      </Button>
+      <ul>
+        <li className="flex">
+          <Entry to={viewPaths.inbox} icon={Inbox} name="Inbox" count={counts.data?.inbox} />
+        </li>
+        <li className="flex">
+          <Entry to={viewPaths.today} icon={CalendarDays} name="Today" count={counts.data?.today} />
+        </li>
+        <li className="flex">
+          <Entry
+            to={viewPaths.upcoming}
+            icon={CalendarRange}
+            name="Upcoming"
+            count={counts.data?.upcoming}
+          />
+        </li>
+      </ul>
+
+      <Heading id="sidebar-projects">Projects</Heading>
+      <ul aria-labelledby="sidebar-projects">
+        {projects.data
+          ?.filter((project) => !project.isInbox)
+          .map((project) => (
+            <li key={project.id} className="flex items-center gap-1">
+              <Entry
+                to={viewPaths.project(project.id)}
+                icon={Folder}
+                name={project.name}
+                count={project.openCount}
+              />
+              <RowMenu label={`Actions for project ${project.name}`}>
+                <DropdownMenuItem
+                  onSelect={() =>
+                    dialogBus.open({ kind: 'project', mode: 'rename', projectId: project.id })
+                  }
+                >
+                  Rename
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={() =>
+                    dialogBus.open({ kind: 'project', mode: 'delete', projectId: project.id })
+                  }
+                >
+                  Delete
+                </DropdownMenuItem>
+              </RowMenu>
+            </li>
+          ))}
+      </ul>
+      <Button
+        variant="ghost"
+        className="justify-start"
+        onClick={() => dialogBus.open({ kind: 'project', mode: 'create' })}
+      >
+        <Plus className="size-4" aria-hidden />
+        New project
+      </Button>
+
+      {labels.data && labels.data.length > 0 && (
+        <>
+          <Heading id="sidebar-labels">Labels</Heading>
+          <ul aria-labelledby="sidebar-labels">
+            {labels.data.map((label) => (
+              <li key={label.id} className="flex items-center gap-1">
+                <Entry
+                  to={viewPaths.label(label.id)}
+                  icon={Tag}
+                  name={label.name}
+                  count={label.openCount}
+                />
+                <RowMenu label={`Actions for label ${label.name}`}>
+                  <DropdownMenuItem onSelect={() => confirmLabelDelete(label.id, label.name)}>
+                    Delete
+                  </DropdownMenuItem>
+                </RowMenu>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {failed.length > 0 && (
+        <div role="alert" className="px-2 pt-3">
+          <p className="text-fg-muted">Could not load the sidebar.</p>
+          <Button variant="ghost" onClick={() => failed.forEach((query) => void query.refetch())}>
+            Try again
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+}
