@@ -97,6 +97,13 @@
     }
   }
 
+  /* The ring colour is set up front so it never animates from the text colour. */
+  *,
+  ::before,
+  ::after {
+    outline-color: var(--accent);
+  }
+
   /* One ring for every focusable thing; components never switch it off. */
   :focus-visible {
     outline: 2px solid var(--accent);

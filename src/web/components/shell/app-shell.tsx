@@ -1,4 +1,4 @@
-import { MessageSquare, Menu, ListChecks } from 'lucide-react'
+import { ListChecks, Menu, MessageSquare, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { Outlet } from 'react-router'
@@ -182,6 +182,11 @@ export function AppShell() {
           'lg:w-[380px] lg:shrink-0 lg:border-l lg:border-line',
         )}
       >
+        <div className="hidden h-12 shrink-0 items-center justify-end border-b border-line px-2 md:max-lg:flex">
+          <Button variant="ghost" size="icon" aria-label="Close chat" onClick={closeChat}>
+            <X className="size-5" aria-hidden />
+          </Button>
+        </div>
         <Slot empty="Chat is not installed in this build.">
           {ChatPanel ? <ChatPanel /> : undefined}
         </Slot>

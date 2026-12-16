@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { ChevronsUpDown, LogOut, Monitor, Moon, Sun } from 'lucide-react'
+import { ChevronsUpDown, LogOut, Monitor, Moon, Sun, User } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { apiFetch } from '../../lib/api.ts'
 import { useMe } from '../../lib/use-me.ts'
@@ -45,16 +45,17 @@ export function AccountMenu() {
   }
 
   return (
-    <DropdownMenu>
+    // Not modal: the page behind stays in the accessibility tree, which a menu this small does not need to hide.
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger
         className="flex h-12 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-hover md:h-10"
-        aria-label="Account menu"
+        {...(email ? {} : { 'aria-label': 'Account menu' })}
       >
         <span
           aria-hidden
-          className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-xs font-semibold text-accent uppercase"
+          className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent"
         >
-          {email?.[0] ?? '?'}
+          <User className="size-4" />
         </span>
         {email ? (
           <span className="min-w-0 flex-1 truncate">{email}</span>

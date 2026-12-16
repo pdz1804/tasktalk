@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { THEME_KEY } from '../../../src/web/theme/theme.ts'
@@ -148,6 +148,10 @@ describe('panels that slide over (below 1024 px)', () => {
     expect(chat).toHaveFocus()
     await user.click(screen.getByRole('button', { name: 'Close panel', hidden: true }))
     expect(chat).toHaveAttribute('data-open', 'false')
+
+    await user.click(toggle)
+    await user.click(within(chat).getByRole('button', { name: 'Close chat' }))
+    expect(chat).toHaveAttribute('data-open', 'false')
   })
 
   it('switches between Tasks and Chat with the bottom bar on a phone', async () => {
@@ -184,8 +188,7 @@ describe('account menu', () => {
   it('shows the email from GET /me and the theme choice, and remembers a pick', async () => {
     const user = userEvent.setup()
     renderApp({ features, fetch: fakeFetch({ 'GET /api/me': signedIn('su@example.com') }) })
-    const trigger = await screen.findByRole('button', { name: 'Account menu' })
-    await waitFor(() => expect(trigger).toHaveTextContent('su@example.com'))
+    const trigger = await screen.findByRole('button', { name: 'su@example.com' })
 
     await user.click(trigger)
     const menu = await screen.findByRole('menu')
@@ -204,7 +207,7 @@ describe('account menu', () => {
       'POST /api/auth/sign-out': () => new Response(null, { status: 204 }),
     })
     const { router, queryClient } = renderApp({ features, fetch })
-    await user.click(await screen.findByRole('button', { name: 'Account menu' }))
+    await user.click(await screen.findByRole('button', { name: 'su@example.com' }))
     await user.click(await screen.findByRole('menuitem', { name: 'Sign out' }))
 
     expect(await screen.findByRole('heading', { name: 'Sign in page' })).toBeInTheDocument()
@@ -223,7 +226,7 @@ describe('account menu', () => {
         Response.json({ error: { code: 'FORBIDDEN_ORIGIN', message: 'No.' } }, { status: 403 }),
     })
     const { router } = renderApp({ features, fetch })
-    await user.click(await screen.findByRole('button', { name: 'Account menu' }))
+    await user.click(await screen.findByRole('button', { name: 'su@example.com' }))
     await user.click(await screen.findByRole('menuitem', { name: 'Sign out' }))
     expect(await screen.findByText('Could not sign out')).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/')

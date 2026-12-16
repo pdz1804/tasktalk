@@ -41,12 +41,12 @@ export function Select({
         aria-labelledby={ariaLabelledBy}
         className={cn(
           controlStyles,
-          'inline-flex h-10 items-center justify-between gap-2 text-left md:h-8',
+          'inline-flex h-10 min-w-0 items-center justify-between gap-2 text-left whitespace-nowrap md:h-8',
           'data-[placeholder]:text-fg-muted',
           className,
         )}
       >
-        <SelectPrimitive.Value placeholder={placeholder} />
+        <SelectPrimitive.Value placeholder={placeholder} className="min-w-0 truncate" />
         <SelectPrimitive.Icon>
           <ChevronDown className="size-4 text-fg-muted" aria-hidden />
         </SelectPrimitive.Icon>
