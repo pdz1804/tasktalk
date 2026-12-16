@@ -1,11 +1,20 @@
 import { ListChecks, Menu, MessageSquare, X } from 'lucide-react'
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import {
+  createContext,
+  Suspense,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { Outlet, useLocation } from 'react-router'
 import { useMediaQuery } from '../../lib/use-media-query.ts'
 import { cn } from '../../lib/cn.ts'
 import { useRegistry } from '../../registry.ts'
+import { LoadingPage, PartBoundary } from '../../router.tsx'
 import { Button } from '../ui/button.tsx'
 import { AccountMenu } from './account-menu.tsx'
 
@@ -129,7 +138,11 @@ export function AppShell() {
         <nav aria-label="Views" className="min-h-0 flex-1 overflow-y-auto px-2">
           <LeaveMenu value={leaveMenu}>
             {sidebar.map((Item, index) => (
-              <Item key={index} />
+              <PartBoundary key={index}>
+                <Suspense fallback={null}>
+                  <Item />
+                </Suspense>
+              </PartBoundary>
             ))}
           </LeaveMenu>
         </nav>
@@ -189,7 +202,11 @@ export function AppShell() {
           inert={inertMain}
           className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto outline-none"
         >
-          <Outlet />
+          <PartBoundary>
+            <Suspense fallback={<LoadingPage />}>
+              <Outlet />
+            </Suspense>
+          </PartBoundary>
         </main>
         <nav
           aria-label="Panels"
@@ -249,14 +266,22 @@ export function AppShell() {
         <Slot empty="Chat is not installed in this build.">
           {ChatPanel ? (
             <LeaveChat value={closeChat}>
-              <ChatPanel />
+              <PartBoundary>
+                <Suspense fallback={null}>
+                  <ChatPanel />
+                </Suspense>
+              </PartBoundary>
             </LeaveChat>
           ) : undefined}
         </Slot>
       </aside>
 
       {overlays.map((Overlay, index) => (
-        <Overlay key={index} />
+        <PartBoundary key={index} className="fixed inset-x-0 top-0 z-[70] bg-raised">
+          <Suspense fallback={null}>
+            <Overlay />
+          </Suspense>
+        </PartBoundary>
       ))}
     </div>
   )

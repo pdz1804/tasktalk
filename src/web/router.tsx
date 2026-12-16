@@ -1,18 +1,48 @@
 import type { QueryClient } from '@tanstack/react-query'
-import type { ReactElement } from 'react'
+import { Component, lazy, Suspense } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import { Link, matchPath, Navigate, Outlet, useLocation } from 'react-router'
 import type { RouteObject } from 'react-router'
-import { AppShell } from './components/shell/app-shell.tsx'
 import { EmptyState, ErrorState } from './components/empty-state.tsx'
 import { Button } from './components/ui/button.tsx'
 import { Skeleton } from './components/ui/skeleton.tsx'
-import { ApiError } from './lib/api.ts'
+import { ApiError, ChunkError, loadPart } from './lib/api.ts'
 import { useMe } from './lib/use-me.ts'
 import type { Registry } from './registry.ts'
 
 export const SIGN_IN_PATH = '/sign-in'
 
-function LoadingPage() {
+const AppShell = lazy(() =>
+  loadPart(import('./components/shell/app-shell.tsx')).then((m) => ({ default: m.AppShell })),
+)
+
+/**
+ * Shows the could-not-reach message where a lazily loaded part failed to arrive. Any other error is
+ * passed on.
+ */
+export class PartBoundary extends Component<
+  { children: ReactNode; className?: string },
+  { error: unknown }
+> {
+  override state: { error: unknown } = { error: null }
+
+  static getDerivedStateFromError(error: unknown) {
+    return { error }
+  }
+
+  override render() {
+    const { error } = this.state
+    if (!error) return this.props.children
+    if (!(error instanceof ChunkError)) throw error
+    return (
+      <div className={this.props.className}>
+        <ErrorState description={error.message} onRetry={() => window.location.reload()} />
+      </div>
+    )
+  }
+}
+
+export function LoadingPage() {
   return (
     <div role="status" aria-label="Loading" className="flex h-dvh flex-col gap-3 p-6">
       <Skeleton className="h-8 w-48" />
@@ -46,7 +76,10 @@ function RequireSession() {
       <ErrorState
         title="Could not load your account"
         description={me.error.message}
-        onRetry={() => void me.refetch()}
+        onRetry={() => {
+          if (me.error instanceof ChunkError) window.location.reload()
+          else void me.refetch()
+        }}
       />
     )
   }
@@ -97,7 +130,13 @@ export function buildRoutes(registry: Registry): RouteObject[] {
       element: <RequireSession />,
       children: [
         {
-          element: <AppShell />,
+          element: (
+            <PartBoundary>
+              <Suspense fallback={<LoadingPage />}>
+                <AppShell />
+              </Suspense>
+            </PartBoundary>
+          ),
           children: [
             ...signedInRoutes.map(({ path, element }) => ({ path, element })),
             { path: '*', element: <Fallback installed={signedInRoutes.length > 0} /> },

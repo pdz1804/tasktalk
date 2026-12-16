@@ -45,11 +45,22 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    const parsed = screen.schema.safeParse(values)
-    if (!parsed.success) return refuse(inputFailure(parsed.error))
+    // Set before the schema arrives, so a second press cannot send the form twice.
+    setSending(true)
+    let schema
+    try {
+      schema = await screen.loadSchema()
+    } catch (error) {
+      setSending(false)
+      return refuse(requestFailure(error))
+    }
+    const parsed = schema.safeParse(values)
+    if (!parsed.success) {
+      setSending(false)
+      return refuse(inputFailure(parsed.error))
+    }
 
     setFailure(noFailure)
-    setSending(true)
     try {
       await apiFetch(screen.endpoint, { method: 'POST', json: parsed.data })
     } catch (error) {

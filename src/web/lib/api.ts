@@ -1,7 +1,6 @@
 import { hc } from 'hono/client'
 import type { AppType } from '../../server/app.ts'
 import { localDate } from '../../shared/dates.ts'
-import { errorBodySchema } from '../../shared/errors.ts'
 import type { ErrorBody, ErrorCode, FieldErrors } from '../../shared/errors.ts'
 
 /**
@@ -32,6 +31,32 @@ export class ApiError extends Error {
   }
 }
 
+const UNREACHABLE = 'Could not reach the server. Check your connection and try again.'
+
+/**
+ * A piece of the app that is loaded when needed did not arrive. The browser remembers a failed
+ * `import()`, so only a reload of the page fetches it again.
+ */
+export class ChunkError extends ApiError {
+  constructor() {
+    super(0, 'NETWORK', UNREACHABLE)
+  }
+}
+
+/** Wraps an `import()`, so that failing to load reads like any other lost connection. */
+export function loadPart<T>(part: Promise<T>): Promise<T> {
+  return part.catch(() => {
+    throw new ChunkError()
+  })
+}
+
+/** Fetches a part before it is asked for. A failure is left for whoever needs the part to report. */
+export function prefetchWhenIdle(load: () => Promise<unknown>): void {
+  const run = () => void load().catch(() => {})
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(run)
+  else setTimeout(run, 2000)
+}
+
 export interface ApiOptions {
   /** The network call; tests pass their own. */
   fetch?: typeof fetch
@@ -48,6 +73,9 @@ export interface JsonRequest extends Omit<RequestInit, 'body'> {
 
 async function readErrorBody(response: Response): Promise<ErrorBody | undefined> {
   try {
+    // Loaded here to keep the schema library out of the first load. If it cannot be loaded there is
+    // no body to read, and a 401 still counts as a lost session.
+    const { errorBodySchema } = await import('../../shared/errors.ts')
     const parsed = errorBodySchema.safeParse(await response.clone().json())
     return parsed.success ? parsed.data : undefined
   } catch {
@@ -80,11 +108,7 @@ export function createApi(options: ApiOptions = {}) {
     } catch (error) {
       // A request the caller cancelled is not a network failure.
       if (error instanceof DOMException && error.name === 'AbortError') throw error
-      throw new ApiError(
-        0,
-        'NETWORK',
-        'Could not reach the server. Check your connection and try again.',
-      )
+      throw new ApiError(0, 'NETWORK', UNREACHABLE)
     }
     if (response.status === 401) {
       const body = await readErrorBody(response)
