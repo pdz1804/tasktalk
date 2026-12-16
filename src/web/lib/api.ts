@@ -67,17 +67,48 @@ export interface ApiOptions {
   onUnauthenticated?: () => void
 }
 
+// The same codes and shape as `errorBodySchema`, checked by hand: the 401 guard must never wait for
+// a part of the app to load. The type makes a new code fail the typecheck until it is listed here.
+const knownCodes: Record<ErrorCode, true> = {
+  VALIDATION_ERROR: true,
+  UNAUTHENTICATED: true,
+  INVALID_CREDENTIALS: true,
+  FORBIDDEN_ORIGIN: true,
+  PROTECTED: true,
+  NOT_FOUND: true,
+  EMAIL_TAKEN: true,
+  LIMIT_REACHED: true,
+  CONFLICT: true,
+  PAYLOAD_TOO_LARGE: true,
+  RATE_LIMITED: true,
+  INTERNAL: true,
+  MODEL_ERROR: true,
+  MODEL_NOT_CONFIGURED: true,
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+function isErrorBody(body: unknown): body is ErrorBody {
+  if (!isRecord(body) || !isRecord(body.error)) return false
+  const { code, message, fields } = body.error
+  return (
+    typeof code === 'string' &&
+    Object.hasOwn(knownCodes, code) &&
+    typeof message === 'string' &&
+    (fields === undefined ||
+      (isRecord(fields) && Object.values(fields).every((value) => typeof value === 'string')))
+  )
+}
+
 export interface JsonRequest extends Omit<RequestInit, 'body'> {
   json?: unknown
 }
 
 async function readErrorBody(response: Response): Promise<ErrorBody | undefined> {
   try {
-    // Loaded here to keep the schema library out of the first load. If it cannot be loaded there is
-    // no body to read, and a 401 still counts as a lost session.
-    const { errorBodySchema } = await import('../../shared/errors.ts')
-    const parsed = errorBodySchema.safeParse(await response.clone().json())
-    return parsed.success ? parsed.data : undefined
+    const body: unknown = await response.clone().json()
+    return isErrorBody(body) ? body : undefined
   } catch {
     return undefined
   }

@@ -43,6 +43,14 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
     setFailure((current) => ({ ...current, fields: { ...current.fields, [name]: undefined } }))
   }
 
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
   async function submit(event: FormEvent) {
     event.preventDefault()
     // Set before the schema arrives, so a second press cannot send the form twice.
@@ -54,6 +62,8 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
       setSending(false)
       return refuse(requestFailure(error))
     }
+    // The person may have left while the schema was loading: then nothing is sent.
+    if (!mounted.current) return
     const parsed = schema.safeParse(values)
     if (!parsed.success) {
       setSending(false)

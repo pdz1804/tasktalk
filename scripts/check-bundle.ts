@@ -3,7 +3,7 @@
 //
 // The first load is the entry chunk, the chunks of the sign-in screen and everything either imports
 // statically. Parts loaded with `import()` are listed but not counted. 1 KB is 1000 bytes.
-import { readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -23,8 +23,18 @@ export interface BundleReport {
   chunks: { file: string; bytes: number; firstLoad: boolean }[]
 }
 
-/** Reads the manifest of the build in `folder` and adds up what the first load fetches. */
-export function measureBundle(folder: string): BundleReport {
+/**
+ * Reads the manifest of the build in `folder`, made from the sources in `root`, and adds up what the
+ * first load fetches.
+ */
+export function measureBundle(folder: string, root: string): BundleReport {
+  // A sign-in screen bundled into the entry has no manifest key of its own, so a renamed or moved
+  // file would drop out of the count without a sign.
+  if (!existsSync(join(root, SIGN_IN_ROUTE))) {
+    throw new Error(
+      `The sign-in screen is not at ${SIGN_IN_ROUTE}: update scripts/check-bundle.ts.`,
+    )
+  }
   const manifest = JSON.parse(
     readFileSync(join(folder, '.vite', 'manifest.json'), 'utf8'),
   ) as Record<string, ManifestChunk>
@@ -56,7 +66,8 @@ export function measureBundle(folder: string): BundleReport {
 const invoked = process.argv[1]
 if (invoked && import.meta.url === pathToFileURL(resolve(invoked)).href) {
   const folder = process.argv[2] ?? fileURLToPath(new URL('../dist/', import.meta.url))
-  const { total, chunks } = measureBundle(folder)
+  const root = process.argv[3] ?? fileURLToPath(new URL('../', import.meta.url))
+  const { total, chunks } = measureBundle(folder, root)
   for (const { file, bytes, firstLoad } of chunks) {
     console.log(`${firstLoad ? 'first' : 'later'}  ${String(bytes).padStart(7)}  ${file}`)
   }

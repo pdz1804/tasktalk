@@ -14,6 +14,8 @@ function build(sizes: { entry: number; shared: number; signIn: number; later: nu
   const folder = mkdtempSync(join(tmpdir(), 'bundle-'))
   folders.push(folder)
   mkdirSync(join(folder, '.vite'))
+  mkdirSync(join(folder, 'src/web/features/auth'), { recursive: true })
+  writeFileSync(join(folder, 'src/web/features/auth/auth-page.tsx'), '')
   for (const [name, bytes] of Object.entries(sizes)) {
     writeFileSync(join(folder, `${name}.js`), 'x'.repeat(bytes))
   }
@@ -37,13 +39,14 @@ function build(sizes: { entry: number; shared: number; signIn: number; later: nu
 const run = (folder: string) =>
   spawnSync(
     process.execPath,
-    ['--import', 'tsx', resolve(process.cwd(), 'scripts/check-bundle.ts'), folder],
+    ['--import', 'tsx', resolve(process.cwd(), 'scripts/check-bundle.ts'), folder, folder],
     { encoding: 'utf8' },
   )
 
 describe('bundle budget', () => {
   it('counts the entry, its static imports and the sign-in chunk, and nothing loaded later', () => {
-    const report = measureBundle(build({ entry: 10, shared: 20, signIn: 30, later: 40 }))
+    const folder = build({ entry: 10, shared: 20, signIn: 30, later: 40 })
+    const report = measureBundle(folder, folder)
     expect(report.total).toBe(60)
     expect(report.chunks.find((chunk) => chunk.file === 'later.js')?.firstLoad).toBe(false)
   })
@@ -57,6 +60,14 @@ describe('bundle budget', () => {
     const result = run(build({ entry: BUDGET - 1, shared: 1, signIn: 1, later: 1 }))
     expect(result.status).toBe(1)
     expect(result.stderr).toContain('1 bytes over its budget')
+  })
+
+  it('fails when the sign-in screen is not where it is counted from', () => {
+    const folder = build({ entry: 1, shared: 1, signIn: 1, later: 1 })
+    rmSync(join(folder, 'src/web/features/auth/auth-page.tsx'))
+    const result = run(folder)
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('The sign-in screen is not at')
   })
 
   it('never allows more than 430,000 bytes', () => {

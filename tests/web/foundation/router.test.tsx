@@ -1,12 +1,13 @@
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useQuery } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { routes as authRoutes } from '../../../src/web/features/auth/routes.tsx'
 import { routes as taskRoutes } from '../../../src/web/features/tasks/routes.tsx'
-import { apiFetch } from '../../../src/web/lib/api.ts'
+import { apiFetch, ChunkError } from '../../../src/web/lib/api.ts'
 import { invalidateMe } from '../../../src/web/lib/query.ts'
 import type { Feature } from '../../../src/web/registry.ts'
+import { PartBoundary } from '../../../src/web/router.tsx'
 import {
   fakeFetch,
   renderApp,
@@ -249,8 +250,11 @@ describe('a part that is loaded when needed', () => {
     expect(fetch.calls.map((call) => call.path)).toEqual(['/api/me'])
   })
 
-  it('still leads to sign-in on a 401 whose error schema cannot be loaded', async () => {
-    vi.doMock('../../../src/shared/errors.ts', notLoaded)
+  it.each([
+    ['cannot be loaded', notLoaded],
+    ['never arrives', () => new Promise<never>(() => {})],
+  ])('leads to sign-in on a 401 when the zod chunk for errors %s', async (_case, chunk) => {
+    vi.doMock('../../../src/shared/errors.ts', chunk)
     let expired = false
     const fetch = fakeFetch({
       'GET /api/me': (request) => (expired ? sessionGone(request) : signedIn()(request)),
@@ -265,6 +269,96 @@ describe('a part that is loaded when needed', () => {
 
     expect(await screen.findByRole('heading', { name: 'Sign in page' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/sign-in')
+    await waitFor(() => expect(queryClient.getQueryData(['tasks'])).toBeUndefined())
+  })
+
+  it.each([
+    ['cannot be loaded', notLoaded],
+    ['never arrives', () => new Promise<never>(() => {})],
+  ])('shows why a sign-in was refused when the zod chunk for errors %s', async (_case, chunk) => {
+    vi.doMock('../../../src/shared/errors.ts', chunk)
+    const fetch = fakeFetch({
+      'GET /api/me': sessionGone,
+      'POST /api/auth/sign-in': () =>
+        Response.json(
+          { error: { code: 'INVALID_CREDENTIALS', message: 'Incorrect email or password.' } },
+          { status: 401 },
+        ),
+    })
+    renderApp({ features: authFeature, fetch, path: '/sign-in' })
+    const user = userEvent.setup()
+    await user.type(await screen.findByLabelText('Email'), 'su@example.com')
+    await user.type(screen.getByLabelText('Password'), 'long enough password')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Incorrect email or password.')
+  })
+
+  it('sends nothing when the form was left while its schema was loading', async () => {
+    let release = () => {}
+    vi.doMock(
+      '../../../src/shared/auth.ts',
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve(vi.importActual('../../../src/shared/auth.ts'))
+        }),
+    )
+    const fetch = fakeFetch({ 'GET /api/me': sessionGone })
+    const { router } = renderApp({ features: authFeature, fetch, path: '/sign-in' })
+    const user = userEvent.setup()
+    await user.type(await screen.findByLabelText('Email'), 'su@example.com')
+    await user.type(screen.getByLabelText('Password'), 'long enough password')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    await act(async () => {
+      await router.navigate('/sign-up')
+    })
+
+    await act(async () => {
+      release()
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    })
+    expect(fetch.calls.filter((call) => call.method === 'POST')).toEqual([])
+  })
+
+  it('reloads the page on Try again when the account schema did not arrive', async () => {
+    vi.doMock('../../../src/shared/user.ts', notLoaded)
+    const reload = vi.fn()
+    vi.stubGlobal('location', { reload })
+    renderApp({ features, fetch: fakeFetch({ 'GET /api/me': signedIn() }) })
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Try again' }))
+    expect(reload).toHaveBeenCalledOnce()
+  })
+
+  it('reloads the page on Try again when a part did not arrive', async () => {
+    const reload = vi.fn()
+    vi.stubGlobal('location', { reload })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const Missing = () => {
+      throw new ChunkError()
+    }
+    render(
+      <PartBoundary>
+        <Missing />
+      </PartBoundary>,
+    )
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }))
+    expect(reload).toHaveBeenCalledOnce()
+    vi.mocked(console.error).mockRestore()
+  })
+
+  it('passes any other error on instead of calling it a lost connection', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const Broken = () => {
+      throw new Error('a bug in a screen')
+    }
+    expect(() =>
+      render(
+        <PartBoundary>
+          <Broken />
+        </PartBoundary>,
+      ),
+    ).toThrow('a bug in a screen')
+    vi.mocked(console.error).mockRestore()
   })
 
   it('redirects a signed-out visit even when the account schema cannot be loaded', async () => {
