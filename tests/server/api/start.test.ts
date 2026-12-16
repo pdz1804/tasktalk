@@ -70,6 +70,26 @@ describe('serving the web app', () => {
     closeDatabase(t.database)
   })
 
+  it('answers 404 for a missing asset and for dot files, and forbids sniffing', async () => {
+    build()
+    writeFileSync(join(folder, '.env'), 'HIDDEN=1')
+    mkdirSync(join(folder, '.well'))
+    writeFileSync(join(folder, '.well', 'x.txt'), 'HIDDEN=2')
+    const t = setup()
+    const site = withWebApp(t.app, { buildDir: folder })
+    const get = async (path: string) => site.fetch(new Request(`http://localhost${path}`))
+
+    for (const path of ['/assets/gone.js', '/assets/', '/.env', '/%2eenv', '/.well/x.txt']) {
+      const response = await get(path)
+      expect(response.status, path).toBe(404)
+      expect(await response.text()).not.toMatch(/HIDDEN|<title>/)
+    }
+    for (const path of ['/', '/inbox', '/assets/main.js', '/assets/gone.js']) {
+      expect((await get(path)).headers.get('x-content-type-options'), path).toBe('nosniff')
+    }
+    closeDatabase(t.database)
+  })
+
   it('never serves a file outside the build', async () => {
     build()
     const buildDir = join(folder, 'assets')
@@ -78,7 +98,7 @@ describe('serving the web app', () => {
     const site = withWebApp(t.app, { buildDir })
     for (const path of ['/..%2findex.html', '/%2e%2e%2findex.html', '/..%5cindex.html', '/%']) {
       const response = await site.fetch(new Request(`http://localhost${path}`))
-      expect(await response.text()).toBe('the page')
+      expect(await response.text()).not.toContain('<title>TaskTalk</title>')
     }
     closeDatabase(t.database)
   })

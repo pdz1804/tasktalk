@@ -12,6 +12,34 @@ export const restBodyLimit: MiddlewareHandler = bodyLimit({
   onError: (c) => c.json(errorBody('PAYLOAD_TOO_LARGE', 'That request is too large.'), 413),
 })
 
+/** Whether the request carries at least one byte. Reads no further than that. */
+async function hasBody(request: Request): Promise<boolean> {
+  const reader = request.body?.getReader()
+  if (!reader) return false
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) return false
+      if (value.byteLength > 0) return true
+    }
+  } finally {
+    reader.releaseLock()
+  }
+}
+
+/**
+ * A change with a body must say the body is JSON. The readers parse whatever arrives, so without
+ * this a form posted by a page would be accepted as JSON. A change without a body needs no type.
+ */
+export const jsonBodiesOnly: MiddlewareHandler = async (c, next) => {
+  if (c.req.method === 'GET' || c.req.method === 'HEAD' || c.req.method === 'OPTIONS') return next()
+  const type = c.req.header('content-type')?.split(';')[0]?.trim().toLowerCase()
+  if (type !== 'application/json' && (await hasBody(c.req.raw))) {
+    throw new AppError('VALIDATION_ERROR', 'Send the details as JSON.')
+  }
+  return next()
+}
+
 async function readJson(c: Context): Promise<unknown> {
   try {
     return await c.req.json()

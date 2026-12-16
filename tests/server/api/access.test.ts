@@ -102,20 +102,18 @@ describe('origin', () => {
     closeDatabase(other.database)
   })
 
-  it.each([
-    ['development', 201],
-    ['test', 403],
-    ['production', 403],
-  ])('under NODE_ENV=%s answers the Vite dev origin with %i', async (nodeEnv, status) => {
-    const other = setup({ NODE_ENV: nodeEnv })
-    // The proxy sends the API's own host with the web server's origin.
-    const response = await call(other.app, 'POST', '/auth/sign-up', {
-      origin: 'http://localhost:4311',
-      body: { email: 'ann@example.com', password: 'correct horse battery' },
-    })
-    expect(response.status).toBe(status)
-    closeDatabase(other.database)
-  })
+  it.each(['development', 'test', 'production'])(
+    'under NODE_ENV=%s does not trust another port of this computer',
+    async (nodeEnv) => {
+      const other = setup({ NODE_ENV: nodeEnv })
+      const response = await call(other.app, 'POST', '/auth/sign-up', {
+        origin: 'http://localhost:4311',
+        body: { email: 'ann@example.com', password: 'correct horse battery' },
+      })
+      await expectError(response, 403, 'FORBIDDEN_ORIGIN')
+      closeDatabase(other.database)
+    },
+  )
 })
 
 describe('request bodies', () => {
@@ -130,6 +128,52 @@ describe('request bodies', () => {
     await expectError(await person.send(method, path, { raw: huge }), 413, 'PAYLOAD_TOO_LARGE')
     await expectError(await person.send(method, path, { raw: '{"name":' }), 400, 'VALIDATION_ERROR')
     expect(snapshot(t.database)).toEqual(before)
+  })
+})
+
+describe('content type', () => {
+  const routes: [string, string][] = [
+    ['POST', '/auth/sign-up'],
+    ['POST', '/auth/sign-in'],
+    ['POST', '/projects'],
+    ['POST', '/tasks'],
+    ['PATCH', '/tasks/some-id'],
+    ['POST', '/chat'],
+  ]
+
+  it.each([
+    'text/plain;charset=UTF-8',
+    'application/x-www-form-urlencoded',
+    'multipart/form-data; boundary=x',
+    null,
+  ])('refuses a body sent as %s on every route that reads one', async (type) => {
+    const person = await signUp(t.app, 'ann@example.com')
+    const before = snapshot(t.database)
+    const raw = JSON.stringify({
+      name: 'Home',
+      title: 'Home',
+      email: 'bob@example.com',
+      password: 'correct horse battery',
+    })
+    for (const [method, path] of routes) {
+      const response = await person.send(method, path, { raw, type })
+      const error = await expectError(response, 400, 'VALIDATION_ERROR')
+      expect(error.message).toContain('JSON')
+    }
+    expect(snapshot(t.database)).toEqual(before)
+  })
+
+  it('accepts the JSON type with a charset, and a change without a body or a type', async () => {
+    const person = await signUp(t.app, 'ann@example.com')
+    const created = await person.send('POST', '/tasks', {
+      body: { title: 'Sweep' },
+      type: 'Application/JSON; charset=utf-8',
+    })
+    expect(created.status).toBe(201)
+    const { id } = (await created.json()) as { id: string }
+    const done = await person.send('POST', `/tasks/${id}/complete`, { raw: '', type: null })
+    expect(done.status).toBe(200)
+    expect((await person.send('POST', '/auth/sign-out')).status).toBe(204)
   })
 })
 

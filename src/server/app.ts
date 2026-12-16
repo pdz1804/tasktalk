@@ -5,7 +5,7 @@ import { loadConfig, type Config } from './config.ts'
 import { IN_MEMORY, openDatabase } from './db/connection.ts'
 import { migrateDatabase } from './db/migrate.ts'
 import { createErrorHandler, notFoundHandler } from './lib/errors.ts'
-import { restBodyLimit } from './routes/input.ts'
+import { jsonBodiesOnly, restBodyLimit } from './routes/input.ts'
 import { createLabelRoutes } from './routes/labels.ts'
 import { createProjectRoutes } from './routes/projects.ts'
 import { createTaskRoutes } from './routes/tasks.ts'
@@ -22,16 +22,6 @@ export interface AppOptions {
   log?: (message: string, error: unknown) => void
 }
 
-/**
- * The Vite dev server. Its proxy rewrites `Host` to the API's address, so without this every change
- * made from the development web app would look like it came from another site.
- */
-const DEV_WEB_ORIGINS = ['http://localhost:4311', 'http://127.0.0.1:4311']
-
-const originsFor = ({ nodeEnv, appOrigins }: Config) => ({
-  appOrigins: nodeEnv === 'development' ? [...appOrigins, ...DEV_WEB_ORIGINS] : appOrigins,
-})
-
 const logToConsole = (message: string, error: unknown) => console.error(message, error)
 
 /**
@@ -43,7 +33,7 @@ export function createApp(options: AppOptions = {}) {
   const database = options.database ?? openDatabase(IN_MEMORY)
   migrateDatabase(database)
   const log = options.log ?? logToConsole
-  const auth = createAuth(database, { ...config, ...originsFor(config) })
+  const auth = createAuth(database, config)
 
   return (
     new Hono<AuthEnv>()
@@ -53,6 +43,7 @@ export function createApp(options: AppOptions = {}) {
       .get('/health', (c) => c.json({ ok: true as const }))
       // Every change must come from this site, whichever route it is for.
       .use(auth.originGuard)
+      .use(jsonBodiesOnly)
       .route('/', auth.routes)
       // Named one by one, so an address that does not exist stays 404 and not 401.
       .use('/projects/*', auth.requireUser, restBodyLimit)

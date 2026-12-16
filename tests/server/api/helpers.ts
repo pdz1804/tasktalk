@@ -26,18 +26,22 @@ export interface Call {
   cookie?: string | undefined
   /** `null` sends no Origin header. */
   origin?: string | null
+  /** Replaces the JSON type of a body; `null` sends none. */
+  type?: string | null
 }
 
 type App = ReturnType<typeof createApp>
 
 export function call(app: App, method: string, path: string, options: Call = {}) {
-  const { body, raw, cookie, origin = ORIGIN } = options
+  const { body, raw, cookie, origin = ORIGIN, type = 'application/json' } = options
   const headers: Record<string, string> = { Host: HOST }
   if (origin !== null) headers.Origin = origin
   if (cookie) headers.Cookie = cookie
   const payload = raw ?? (body === undefined ? undefined : JSON.stringify(body))
-  if (payload !== undefined) headers['Content-Type'] = 'application/json'
-  return Promise.resolve(app.request(`${ORIGIN}/api${path}`, { method, headers, body: payload }))
+  if (payload !== undefined && type !== null) headers['Content-Type'] = type
+  // Bytes, not text: a text body without a type would be given `text/plain` by the request itself.
+  const bytes = payload === undefined ? undefined : new TextEncoder().encode(payload)
+  return Promise.resolve(app.request(`${ORIGIN}/api${path}`, { method, headers, body: bytes }))
 }
 
 /** A whole app on a fresh in-memory database, with what it logged. */
