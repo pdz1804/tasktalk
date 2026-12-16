@@ -164,15 +164,46 @@ describe('chat panel without a model', () => {
 })
 
 describe('chat panel with a model', () => {
-  it('offers examples, and sends one with the local date', async () => {
+  it('fills the box with an example and focuses it, without sending', async () => {
     const { user, bodies, container } = setup({
       answers: [() => streamed((writer) => say(writer, 'Nothing is due.'))],
     })
     const example = await screen.findByRole('button', { name: 'What is due this week?' })
     await expectNoViolations(container)
     await user.click(example)
+    const box = await input()
+    expect(box).toHaveValue('What is due this week?')
+    expect(box).toHaveFocus()
+    expect(bodies).toHaveLength(0)
+    expect(screen.queryByRole('list', { name: 'Conversation' })).not.toBeInTheDocument()
+    expect(updates()).toBeEmptyDOMElement()
+
+    await user.keyboard('{Enter}')
     expect(await within(conversation()).findByText('Nothing is due.')).toBeInTheDocument()
     expect(bodies[0]?.today).toBe(localDate())
+  })
+
+  it('shows that it is thinking until the answer has its first word', async () => {
+    let speak = () => {}
+    const held = new Promise<void>((resolve) => (speak = resolve))
+    const { user } = setup({
+      answers: [
+        () =>
+          streamed(async (writer) => {
+            await held
+            say(writer, 'Here.')
+          }),
+      ],
+    })
+    await write(user, 'hello')
+    await screen.findByRole('button', { name: 'Stop' })
+    // The request has been answered with a stream that has no words yet.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+    expect(within(conversation()).getByText('Thinking…')).toBeInTheDocument()
+    expect(within(conversation()).getAllByText('Assistant:')).toHaveLength(1)
+    await act(async () => speak())
+    await within(conversation()).findByText('Here.')
+    expect(screen.queryByText('Thinking…')).not.toBeInTheDocument()
   })
 
   it('keeps Shift+Enter as a new line and ignores an empty message', async () => {
@@ -206,9 +237,11 @@ describe('chat panel with a model', () => {
     expect(updates()).toHaveAttribute('aria-live', 'polite')
     expect(updates()).toHaveTextContent('First sentence.')
     expect(updates()).not.toHaveTextContent('And th')
+    expect(container.querySelector('[data-caret]')).toBeInTheDocument()
     await expectNoViolations(container)
     await user.click(screen.getByRole('button', { name: 'Stop' }))
     expect(await screen.findByRole('button', { name: 'Send' })).toBeInTheDocument()
+    expect(container.querySelector('[data-caret]')).not.toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     await act(async () => finish())
   })
