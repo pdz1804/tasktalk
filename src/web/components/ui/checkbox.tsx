@@ -9,7 +9,7 @@ export function Checkbox({ className, ...props }: ComponentProps<typeof Checkbox
     <CheckboxPrimitive.Root
       className={cn(
         'relative inline-flex size-5 shrink-0 items-center justify-center rounded-sm border border-control bg-raised text-accent-fg transition-colors',
-        'max-md:after:absolute max-md:after:-inset-2.5 max-md:after:content-[""]',
+        'max-md:after:absolute max-md:after:-inset-[11px] max-md:after:content-[""]',
         'data-[state=checked]:border-accent data-[state=checked]:bg-accent disabled:opacity-50',
         className,
       )}

@@ -6,12 +6,17 @@ import { configDefaults, defineConfig } from 'vitest/config'
 // Playwright and is kept out of both.
 const exclude = [...configDefaults.exclude, 'e2e/**']
 
+// Password hashing, a first ESLint run and jsdom start-up can pass Vitest's 5 seconds on a busy
+// computer. This is only the point at which a stuck test is given up on.
+const testTimeout = 30_000
+
 export default defineConfig({
   test: {
     projects: [
       {
         test: {
           name: 'server',
+          testTimeout,
           environment: 'node',
           include: ['tests/{server,shared,lint,live,docs}/**/*.test.{ts,tsx}'],
           exclude,
@@ -21,6 +26,7 @@ export default defineConfig({
         plugins: [react()],
         test: {
           name: 'web',
+          testTimeout,
           environment: 'jsdom',
           include: ['tests/web/**/*.test.{ts,tsx}'],
           exclude,

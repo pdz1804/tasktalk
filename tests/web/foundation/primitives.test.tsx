@@ -98,6 +98,12 @@ describe('Input', () => {
 })
 
 describe('Checkbox', () => {
+  it('is widened to a 40 px touch target on a phone', () => {
+    // An absolute layer is placed inside the 1 px border: 18 px of box plus 11 px on each side.
+    render(<Checkbox aria-label="Done" />)
+    expect(screen.getByRole('checkbox')).toHaveClass('max-md:after:-inset-[11px]')
+  })
+
   it('has the checkbox role and Space toggles it', async () => {
     const user = userEvent.setup()
     function Host() {

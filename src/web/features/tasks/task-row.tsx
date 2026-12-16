@@ -114,7 +114,11 @@ export function TaskRow({ task, today, showProject }: TaskRowProps) {
               }}
             />
           </span>
-          {showProject && <span className="text-xs text-fg-muted">{task.projectName}</span>}
+          {showProject && (
+            <span className="min-w-0 text-xs text-fg-muted [overflow-wrap:anywhere]">
+              {task.projectName}
+            </span>
+          )}
           {task.labels.map((label) => (
             <span key={label} className="rounded-sm bg-hover px-1.5 text-xs break-all">
               {label}
