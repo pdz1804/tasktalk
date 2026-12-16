@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
+import type { ReactElement } from 'react'
 import { Link, Navigate, Outlet, useLocation } from 'react-router'
 import type { RouteObject } from 'react-router'
 import { AppShell } from './components/shell/app-shell.tsx'
@@ -11,20 +12,22 @@ import type { Registry } from './registry.ts'
 
 export const SIGN_IN_PATH = '/sign-in'
 
+function LoadingPage() {
+  return (
+    <div role="status" aria-label="Loading" className="flex h-dvh flex-col gap-3 p-6">
+      <Skeleton className="h-8 w-48" />
+      <Skeleton className="h-4 w-full max-w-md" />
+      <Skeleton className="h-4 w-full max-w-sm" />
+    </div>
+  )
+}
+
 /** Keeps a page from rendering until `GET /me` says who is looking at it. */
 function RequireSession() {
   const me = useMe()
   const { pathname } = useLocation()
 
-  if (me.isPending) {
-    return (
-      <div role="status" aria-label="Loading" className="flex h-dvh flex-col gap-3 p-6">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-4 w-full max-w-md" />
-        <Skeleton className="h-4 w-full max-w-sm" />
-      </div>
-    )
-  }
+  if (me.isPending) return <LoadingPage />
   if (me.error instanceof ApiError && me.error.status === 401) {
     // Without a sign-in screen to land on, redirecting would loop; say so instead.
     if (pathname === SIGN_IN_PATH) {
@@ -48,6 +51,13 @@ function RequireSession() {
     )
   }
   return <Outlet />
+}
+
+/** A public screen for people who are not signed in: a signed-in person is sent to `/`. */
+function GuestOnly({ children }: { children: ReactElement }) {
+  const me = useMe()
+  if (me.isPending) return <LoadingPage />
+  return me.data ? <Navigate to="/" replace /> : children
 }
 
 function Fallback({ installed }: { installed: boolean }) {
@@ -79,7 +89,10 @@ export function buildRoutes(registry: Registry): RouteObject[] {
   const publicRoutes = registry.routes.filter((route) => route.public)
   const signedInRoutes = registry.routes.filter((route) => !route.public)
   return [
-    ...publicRoutes.map(({ path, element }) => ({ path, element })),
+    ...publicRoutes.map(({ path, element, guest }) => ({
+      path,
+      element: guest ? <GuestOnly>{element}</GuestOnly> : element,
+    })),
     {
       element: <RequireSession />,
       children: [

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { localDate } from '../../../src/shared/dates.ts'
-import { ApiError, LOCAL_DATE_HEADER, createApi } from '../../../src/web/lib/api.ts'
+import { ApiError, createApi, todayParam } from '../../../src/web/lib/api.ts'
 import { createDialogBus, dialogBus, useDialogRequestOf } from '../../../src/web/lib/dialog-bus.ts'
 import { HIGHLIGHT_MS, createHighlightStore } from '../../../src/web/lib/highlight.ts'
 import { invalidateAll, queryKeys, shouldRetry } from '../../../src/web/lib/query.ts'
@@ -21,7 +21,7 @@ afterEach(() => {
 describe('api client', () => {
   const unauthenticated = { error: { code: 'UNAUTHENTICATED', message: 'Sign in first.' } }
 
-  it('sends the browser local date with every request, typed or not', async () => {
+  it('calls the typed client and apiFetch through the same fetch, adding no header of its own', async () => {
     const fetch = fakeFetch({
       'GET /api/health': () => Response.json({ ok: true }),
       'GET /api/me': () => Response.json({ user: { id: 'u', email: 'a@b.c' } }),
@@ -33,7 +33,41 @@ describe('api client', () => {
     await apiFetch('/me')
 
     expect(fetch.calls.map((call) => call.path)).toEqual(['/api/health', '/api/me'])
-    for (const call of fetch.calls) expect(call.headers.get(LOCAL_DATE_HEADER)).toBe(localDate())
+    expect([...fetch.calls[1]!.headers.keys()]).toEqual([])
+  })
+
+  it('offers the browser local date as the `today` the server asks for', () => {
+    expect(todayParam()).toEqual({ today: localDate() })
+  })
+
+  it('exposes one fetch for anything that streams, with the same lost-session and network handling', async () => {
+    const onUnauthenticated = vi.fn()
+    const gone = createApi({
+      fetch: fakeFetch({
+        'POST /api/chat': () => Response.json(unauthenticated, { status: 401 }),
+      }),
+      onUnauthenticated,
+    })
+    const response = await gone.send('/api/chat', { method: 'POST', body: '{}' })
+    expect(response.status).toBe(401)
+    expect(await response.json()).toEqual(unauthenticated) // the body is still readable
+    expect(onUnauthenticated).toHaveBeenCalledTimes(1)
+
+    const live = createApi({
+      fetch: fakeFetch({ 'POST /api/chat': () => new Response('data: hi\n\n') }),
+    })
+    expect(await (await live.send('/api/chat', { method: 'POST' })).text()).toBe('data: hi\n\n')
+
+    const offline = createApi({
+      fetch: vi.fn().mockRejectedValue(new TypeError('Failed to fetch')),
+    })
+    await expect(offline.send('/api/chat')).rejects.toMatchObject({ code: 'NETWORK' })
+  })
+
+  it('lets a cancelled request stay a cancellation', async () => {
+    const aborted = new DOMException('Aborted', 'AbortError')
+    const { send } = createApi({ fetch: vi.fn().mockRejectedValue(aborted) })
+    await expect(send('/api/chat')).rejects.toBe(aborted)
   })
 
   it('sends a JSON body with its content type', async () => {

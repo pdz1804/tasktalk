@@ -22,11 +22,21 @@ export type DialogKind = DialogRequest['kind']
 /** One dialog at a time: a new request replaces the one open. */
 export function createDialogBus() {
   const store = createStore<DialogRequest | null>(null)
+  let opener: Element | null = null
   return {
     get: store.get,
     subscribe: store.subscribe,
-    open: (request: DialogRequest) => store.set(request),
-    close: () => store.set(null),
+    /** Remembers what had focus so the dialog can give it back when it closes. */
+    open(request: DialogRequest) {
+      if (store.get() === null) opener = document.activeElement
+      store.set(request)
+    },
+    close() {
+      opener = null
+      store.set(null)
+    },
+    /** What had focus when the open dialog was requested; null when none is open. */
+    opener: () => opener,
   }
 }
 

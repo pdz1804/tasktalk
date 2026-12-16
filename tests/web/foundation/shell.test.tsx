@@ -184,6 +184,80 @@ describe('panels that slide over (below 1024 px)', () => {
   })
 })
 
+describe('what is behind an open panel', () => {
+  const me = () => fakeFetch({ 'GET /api/me': signedIn() })
+  const isInert = (element: HTMLElement) => element.hasAttribute('inert')
+  const parts = () => ({
+    sidebar: screen.getByRole('complementary', { name: 'Sidebar' }),
+    chat: screen.getByRole('complementary', { name: 'Chat' }),
+    main: screen.getByRole('main'),
+    header: screen.getByRole('banner'),
+    bar: screen.getByRole('navigation', { name: 'Panels' }),
+  })
+
+  it('makes the page inert under the sidebar on a phone, and gives it back with focus on close', async () => {
+    stubMatchMedia({ width: 360 })
+    const user = userEvent.setup()
+    renderApp({ features, fetch: me() })
+    await screen.findByRole('heading', { name: 'Tasks page' })
+    const menu = screen.getByRole('button', { name: 'Menu' })
+    expect(Object.values(parts()).some(isInert)).toBe(false)
+
+    await user.click(menu)
+    const open = parts()
+    expect([open.main, open.header, open.bar, open.chat].every(isInert)).toBe(true)
+    expect(isInert(open.sidebar)).toBe(false)
+    expect(open.sidebar).toHaveFocus()
+
+    await user.keyboard('{Escape}')
+    expect(Object.values(parts()).some(isInert)).toBe(false)
+    expect(menu).toHaveFocus()
+  })
+
+  it('keeps the bottom bar working while the chat fills a phone, and hides the tasks behind it', async () => {
+    stubMatchMedia({ width: 360 })
+    const user = userEvent.setup()
+    renderApp({ features, fetch: me() })
+    await screen.findByRole('heading', { name: 'Tasks page' })
+    const chatTab = within(parts().bar).getByRole('button', { name: 'Chat' })
+
+    await user.click(chatTab)
+    const open = parts()
+    expect([open.main, open.header].every(isInert)).toBe(true)
+    expect([open.bar, open.chat].some(isInert)).toBe(false)
+
+    await user.click(within(open.bar).getByRole('button', { name: 'Tasks' }))
+    expect(Object.values(parts()).some(isInert)).toBe(false)
+  })
+
+  it('makes the sidebar and the tasks inert under the chat on a tablet and returns focus to the button', async () => {
+    stubMatchMedia({ width: 800 })
+    const user = userEvent.setup()
+    renderApp({ features, fetch: me() })
+    await screen.findByRole('heading', { name: 'Tasks page' })
+    const toggle = screen.getByRole('button', { name: 'Chat', expanded: false })
+
+    await user.click(toggle)
+    const open = parts()
+    expect([open.sidebar, open.main, open.header].every(isInert)).toBe(true)
+    expect(isInert(open.chat)).toBe(false)
+    expect(open.chat).toHaveFocus()
+
+    await user.click(within(open.chat).getByRole('button', { name: 'Close chat' }))
+    expect(Object.values(parts()).some(isInert)).toBe(false)
+    expect(toggle).toHaveFocus()
+  })
+
+  it('never makes anything inert once the chat has its own pane', async () => {
+    stubMatchMedia({ width: 1280 })
+    const user = userEvent.setup()
+    renderApp({ features, fetch: me() })
+    await screen.findByRole('heading', { name: 'Tasks page' })
+    await user.click(screen.getByRole('button', { name: 'Chat', expanded: false }))
+    expect(Object.values(parts()).some(isInert)).toBe(false)
+  })
+})
+
 describe('account menu', () => {
   it('shows the email from GET /me and the theme choice, and remembers a pick', async () => {
     const user = userEvent.setup()

@@ -6,6 +6,11 @@ export interface FeatureRoute {
   element: ReactElement
   /** A public route (sign-in, sign-up) is shown without a session and without the app shell. */
   public?: boolean
+  /**
+   * For a public route that makes no sense once signed in (sign-in, sign-up): a signed-in person is
+   * sent to `/`. After a successful sign-in, call `invalidateMe()` from `lib/query.ts` and navigate.
+   */
+  guest?: boolean
 }
 
 /**

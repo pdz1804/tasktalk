@@ -10,12 +10,23 @@ import type { Feature, Registry } from '../../../src/web/registry.ts'
 import { buildRoutes } from '../../../src/web/router.tsx'
 
 /** jsdom has no `matchMedia`; this gives tests one they can flip, with the change events a browser sends. */
-export function stubMatchMedia(initial: { dark?: boolean; reducedMotion?: boolean } = {}) {
-  const state = { dark: initial.dark ?? false, reducedMotion: initial.reducedMotion ?? false }
+export function stubMatchMedia(
+  initial: { dark?: boolean; reducedMotion?: boolean; width?: number } = {},
+) {
+  const state = {
+    dark: initial.dark ?? false,
+    reducedMotion: initial.reducedMotion ?? false,
+    width: initial.width ?? 360,
+  }
   const lists = new Set<{ query: string; listeners: Set<() => void> }>()
-  const matches = (query: string) =>
-    (query.includes('prefers-color-scheme: dark') && state.dark) ||
-    (query.includes('prefers-reduced-motion: reduce') && state.reducedMotion)
+  const matches = (query: string) => {
+    const minWidth = /\(min-width:\s*([\d.]+)(rem|px)\)/.exec(query)
+    if (minWidth) return state.width >= Number(minWidth[1]) * (minWidth[2] === 'rem' ? 16 : 1)
+    return (
+      (query.includes('prefers-color-scheme: dark') && state.dark) ||
+      (query.includes('prefers-reduced-motion: reduce') && state.reducedMotion)
+    )
+  }
 
   vi.stubGlobal('matchMedia', (query: string) => {
     const entry = { query, listeners: new Set<() => void>() }

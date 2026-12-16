@@ -2,29 +2,38 @@ import { ListChecks, Menu, MessageSquare, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { Outlet } from 'react-router'
+import { useMediaQuery } from '../../lib/use-media-query.ts'
 import { cn } from '../../lib/cn.ts'
 import { useRegistry } from '../../registry.ts'
 import { Button } from '../ui/button.tsx'
 import { AccountMenu } from './account-menu.tsx'
 
 /**
- * Moves focus into a panel that slides over the page when it opens, closes it with Escape and gives
- * focus back to whatever opened it. The panel is hidden with `visibility` while closed, so it is
- * out of the tab order without being unmounted (a chat keeps its conversation).
+ * While `open`: moves focus into the panel once it can take it, closes on Escape and, when the
+ * panel closes, gives focus back to whatever opened it. The panel is hidden with `visibility` while
+ * closed (out of the tab order, still mounted so a chat keeps its conversation), so focusing is
+ * retried for a few frames in case the browser has not made it visible yet.
  */
 function useSlideOver(open: boolean, onClose: () => void, panel: RefObject<HTMLElement | null>) {
-  const opener = useRef<Element | null>(null)
   useEffect(() => {
     if (!open) return
-    opener.current = document.activeElement
-    panel.current?.focus()
+    const opener = document.activeElement
+    let frame = 0
+    const focusPanel = (attempt: number) => {
+      panel.current?.focus()
+      if (document.activeElement !== panel.current && attempt < 10) {
+        frame = requestAnimationFrame(() => focusPanel(attempt + 1))
+      }
+    }
+    focusPanel(0)
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose()
     }
     document.addEventListener('keydown', onKey)
     return () => {
+      cancelAnimationFrame(frame)
       document.removeEventListener('keydown', onKey)
-      if (opener.current instanceof HTMLElement) opener.current.focus()
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus()
     }
   }, [open, onClose, panel])
 }
@@ -46,6 +55,16 @@ export function AppShell() {
   const chatRef = useRef<HTMLElement>(null)
   const ChatPanel = chatPanel
 
+  // A panel only slides over the page below the width where it has a pane of its own. Everything
+  // behind an open panel is inert, so Tab cannot leave it and a click on it does nothing.
+  const wide = useMediaQuery('(min-width: 48rem)')
+  const desktop = useMediaQuery('(min-width: 64rem)')
+  const menuCovers = menuOpen && !wide
+  const chatCovers = chatOpen && !desktop
+  const inertMain = menuCovers || chatCovers
+  const inertSidebar = chatOpen && wide && !desktop
+  const inertChat = menuCovers
+
   const closeMenu = useCallback(() => setMenuOpen(false), [])
   const closeChat = useCallback(() => setChatOpen(false), [])
   useSlideOver(menuOpen, closeMenu, menuPanel)
@@ -54,6 +73,7 @@ export function AppShell() {
   return (
     <div className="flex h-dvh w-full overflow-hidden">
       <a
+        inert={inertMain || inertSidebar}
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[70] focus:rounded-md focus:bg-raised focus:px-3 focus:py-2"
       >
@@ -66,6 +86,7 @@ export function AppShell() {
         aria-label="Sidebar"
         tabIndex={-1}
         data-open={menuOpen}
+        inert={inertSidebar}
         className={cn(
           'flex w-72 max-w-[85vw] shrink-0 flex-col border-r border-line bg-panel transition-[transform,visibility] duration-200 outline-none',
           'max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:-translate-x-full max-md:invisible max-md:data-[open=true]:visible max-md:data-[open=true]:translate-x-0',
@@ -103,7 +124,10 @@ export function AppShell() {
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-12 shrink-0 items-center gap-1 border-b border-line px-2 lg:hidden">
+        <header
+          inert={inertMain}
+          className="flex h-12 shrink-0 items-center gap-1 border-b border-line px-2 lg:hidden"
+        >
           <Button
             variant="ghost"
             size="icon"
@@ -130,12 +154,14 @@ export function AppShell() {
         <main
           id="main"
           tabIndex={-1}
+          inert={inertMain}
           className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto outline-none"
         >
           <Outlet />
         </main>
         <nav
           aria-label="Panels"
+          inert={menuCovers}
           className="grid h-14 shrink-0 grid-cols-2 border-t border-line bg-panel md:hidden"
         >
           <button
@@ -172,6 +198,7 @@ export function AppShell() {
         aria-label="Chat"
         tabIndex={-1}
         data-open={chatOpen}
+        inert={inertChat}
         className={cn(
           'flex min-h-0 flex-col bg-panel outline-none transition-[transform,visibility] duration-200',
           // Phone: fills the page above the bottom bar.

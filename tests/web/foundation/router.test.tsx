@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { useQuery } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiFetch } from '../../../src/web/lib/api.ts'
+import { invalidateMe } from '../../../src/web/lib/query.ts'
 import type { Feature } from '../../../src/web/registry.ts'
 import {
   fakeFetch,
@@ -25,7 +26,7 @@ const features: Record<string, Feature> = {
   './features/fake/index.ts': {
     routes: [
       { path: '/', element: <Tasks /> },
-      { path: '/sign-in', element: <h1>Sign in page</h1>, public: true },
+      { path: '/sign-in', element: <h1>Sign in page</h1>, public: true, guest: true },
       { path: '/sign-up', element: <h1>Sign up page</h1>, public: true },
     ],
   },
@@ -102,11 +103,60 @@ describe('route guard', () => {
   })
 })
 
+describe('guest routes', () => {
+  it('shows the form to a person who is not signed in', async () => {
+    renderApp({ features, fetch: fakeFetch({ 'GET /api/me': sessionGone }), path: '/sign-in' })
+    expect(await screen.findByRole('heading', { name: 'Sign in page' })).toBeInTheDocument()
+  })
+
+  it('sends a signed-in person to the start instead', async () => {
+    const { router } = renderApp({
+      features,
+      fetch: fakeFetch({
+        'GET /api/me': signedIn(),
+        'GET /api/tasks': () => Response.json({ tasks: ['a'] }),
+      }),
+      path: '/sign-in',
+    })
+    expect(await screen.findByRole('heading', { name: 'Tasks: a' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/')
+  })
+
+  it('still shows the form when the server cannot say who is there', async () => {
+    renderApp({
+      features,
+      fetch: fakeFetch({
+        'GET /api/me': () =>
+          Response.json({ error: { code: 'INTERNAL', message: 'Broke.' } }, { status: 500 }),
+      }),
+      path: '/sign-in',
+    })
+    expect(await screen.findByRole('heading', { name: 'Sign in page' })).toBeInTheDocument()
+  })
+
+  it('lets the next look ask again after a sign-in', async () => {
+    let signed = false
+    const fetch = fakeFetch({
+      'GET /api/me': () => (signed ? signedIn()({} as never) : sessionGone({} as never)),
+      'GET /api/tasks': () => Response.json({ tasks: ['z'] }),
+    })
+    const { router, queryClient } = renderApp({ features, fetch, path: '/sign-in' })
+    await screen.findByRole('heading', { name: 'Sign in page' })
+
+    signed = true
+    await act(async () => {
+      await invalidateMe(queryClient)
+      await router.navigate('/')
+    })
+    expect(await screen.findByRole('heading', { name: 'Tasks: z' })).toBeInTheDocument()
+  })
+})
+
 describe('a session lost in the middle of use', () => {
   it('sends the person to sign-in from any call and forgets what was cached', async () => {
     let expired = false
     const fetch = fakeFetch({
-      'GET /api/me': signedIn(),
+      'GET /api/me': (request) => (expired ? sessionGone(request) : signedIn()(request)),
       'GET /api/tasks': () =>
         expired
           ? Response.json(

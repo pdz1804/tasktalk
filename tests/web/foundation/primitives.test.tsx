@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { dialogBus, useDialogRequestOf } from '../../../src/web/lib/dialog-bus.ts'
 import { Button } from '../../../src/web/components/ui/button.tsx'
 import { Checkbox } from '../../../src/web/components/ui/checkbox.tsx'
 import { Dialog, DialogContent, DialogTrigger } from '../../../src/web/components/ui/dialog.tsx'
@@ -212,6 +213,71 @@ describe('Dialog', () => {
     await user.click(screen.getByRole('button', { name: 'Open' }))
     await screen.findByRole('dialog')
     await expectPieceAccessible(document.body)
+  })
+})
+
+describe('Dialog opened through the dialog bus', () => {
+  function BusDialog() {
+    const request = useDialogRequestOf('confirm')
+    return (
+      <Dialog open={request !== null} onOpenChange={(open) => !open && dialogBus.close()}>
+        <DialogContent title={request?.title ?? ''}>
+          <Button>Inside</Button>
+        </DialogContent>
+      </Dialog>
+    )
+  }
+
+  it('gives focus back to the button that asked for it, on Escape and on its close button', async () => {
+    const user = userEvent.setup()
+    render(
+      <>
+        <Button
+          onClick={() =>
+            dialogBus.open({
+              kind: 'confirm',
+              title: 'Delete it?',
+              confirmLabel: 'Delete',
+              onConfirm: () => {},
+            })
+          }
+        >
+          Ask
+        </Button>
+        <BusDialog />
+      </>,
+    )
+    const opener = screen.getByRole('button', { name: 'Ask' })
+
+    await user.click(opener)
+    await screen.findByRole('dialog', { name: 'Delete it?' })
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(opener).toHaveFocus())
+
+    await user.click(opener)
+    await user.click(await screen.findByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(opener).toHaveFocus())
+  })
+
+  it('does not take focus for a dialog that has its own trigger', async () => {
+    const user = userEvent.setup()
+    render(
+      <Dialog>
+        <DialogTrigger asChild>
+          <Button>Own trigger</Button>
+        </DialogTrigger>
+        <DialogContent title="Mine">
+          <Button>Inside</Button>
+        </DialogContent>
+      </Dialog>,
+    )
+    await user.click(screen.getByRole('button', { name: 'Own trigger' }))
+    await screen.findByRole('dialog')
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.getByRole('button', { name: 'Own trigger' })).toHaveFocus()
   })
 })
 

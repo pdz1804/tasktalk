@@ -41,3 +41,8 @@ export function invalidateAll(client: QueryClient = queryClient): Promise<unknow
     client.invalidateQueries({ queryKey: queryKeys.labels.all }),
   ])
 }
+
+/** Makes the next look at who is signed in ask the server again, as after signing in or up. */
+export function invalidateMe(client: QueryClient = queryClient): Promise<void> {
+  return client.invalidateQueries({ queryKey: queryKeys.me })
+}

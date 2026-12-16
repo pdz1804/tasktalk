@@ -4,8 +4,13 @@ import { localDate } from '../../shared/dates.ts'
 import { errorBodySchema } from '../../shared/errors.ts'
 import type { ErrorBody, ErrorCode, FieldErrors } from '../../shared/errors.ts'
 
-/** Tells the server which calendar day it is for the person, whatever time zone the server runs in. */
-export const LOCAL_DATE_HEADER = 'X-Local-Date'
+/**
+ * The browser's calendar day as the `today` the server asks for: a query parameter on `/tasks` and
+ * `/tasks/counts` and a field in the chat body. Spread it in: `{ query: { ...todayParam() } }`.
+ */
+export function todayParam(): { today: string } {
+  return { today: localDate() }
+}
 
 /** What a failed call becomes: one shape for every error body, status and lost connection. */
 export class ApiError extends Error {
@@ -63,16 +68,18 @@ export async function toApiError(response: Response): Promise<ApiError> {
 export function createApi(options: ApiOptions = {}) {
   const baseFetch = options.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args))
 
-  /** The one place a call leaves the browser: adds the date, reports a lost session, maps a lost network. */
+  /**
+   * The one place a call leaves the browser: reports a lost session and maps a lost network. The
+   * typed client and `apiFetch` go through it, and so can anything that takes a `fetch` option
+   * (the chat's `useChat`), so a 401 anywhere leads to sign-in.
+   */
   const send: typeof fetch = async (input, init) => {
-    const headers = new Headers(input instanceof Request ? input.headers : undefined)
-    new Headers(init?.headers).forEach((value, key) => headers.set(key, value))
-    headers.set(LOCAL_DATE_HEADER, localDate())
-
     let response: Response
     try {
-      response = await baseFetch(input, { ...init, headers })
-    } catch {
+      response = await baseFetch(input, init)
+    } catch (error) {
+      // A request the caller cancelled is not a network failure.
+      if (error instanceof DOMException && error.name === 'AbortError') throw error
       throw new ApiError(
         0,
         'NETWORK',
@@ -116,7 +123,7 @@ export function createApi(options: ApiOptions = {}) {
     return (await response.json()) as never
   }
 
-  return { client, apiFetch, unwrap }
+  return { client, apiFetch, unwrap, send }
 }
 
 let unauthenticated: () => void = () => {}
