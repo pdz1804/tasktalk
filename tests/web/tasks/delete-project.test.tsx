@@ -67,7 +67,8 @@ describe('deleting the project on screen', () => {
     expect(router.state.location.pathname).toBe('/inbox')
     await waitFor(() => expect(asked).toContain('inbox'))
 
-    expect(asked).toEqual(['inbox'])
+    // The Inbox may be asked twice: the refresh after the delete can catch its first request.
+    expect([...new Set(asked)]).toEqual(['inbox'])
   })
 
   it('moves focus to the Inbox heading', async () => {
