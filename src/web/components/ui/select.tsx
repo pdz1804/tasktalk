@@ -61,14 +61,14 @@ export function Select({
         <SelectPrimitive.Content
           position="popper"
           sideOffset={4}
-          className="z-50 max-h-72 min-w-(--radix-select-trigger-width) overflow-hidden rounded-md border border-line bg-raised text-fg shadow-lg"
+          className="z-50 max-h-72 min-w-(--radix-select-trigger-width) animate-rise overflow-hidden rounded-panel border border-control bg-raised text-fg shadow-sheet"
         >
           <SelectPrimitive.Viewport className="p-1">
             {options.map((option) => (
               <SelectPrimitive.Item
                 key={option.value}
                 value={option.value}
-                className="relative flex h-10 cursor-pointer items-center rounded-sm pr-3 pl-8 text-base outline-none select-none data-[highlighted]:bg-hover md:h-8 md:text-sm"
+                className="relative flex h-10 cursor-pointer items-center rounded-control pr-3 pl-8 text-base outline-none select-none data-[highlighted]:bg-hover md:h-8 md:text-sm"
               >
                 <SelectPrimitive.ItemIndicator className="absolute left-2">
                   <Check className="size-4 text-accent" aria-hidden />

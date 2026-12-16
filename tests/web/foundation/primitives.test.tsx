@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { EmptyState, ErrorState } from '../../../src/web/components/empty-state.tsx'
 import { dialogBus, useDialogRequestOf } from '../../../src/web/lib/dialog-bus.ts'
 import { Button } from '../../../src/web/components/ui/button.tsx'
 import { Checkbox } from '../../../src/web/components/ui/checkbox.tsx'
@@ -386,5 +387,23 @@ describe('Skeleton', () => {
     const { container } = render(<Skeleton className="h-4 w-20" data-testid="s" />)
     expect(screen.getByTestId('s')).toHaveAttribute('aria-hidden', 'true')
     return expectNoViolations(container)
+  })
+})
+
+describe('EmptyState', () => {
+  it('has a drawing that assistive technology skips, a heading and the next step', async () => {
+    const { container } = render(
+      <EmptyState title="No tasks yet" action={<Button>Add task</Button>} />,
+    )
+    expect(container.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByRole('heading', { level: 2, name: 'No tasks yet' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add task' })).toBeInTheDocument()
+    await expectNoViolations(container)
+  })
+
+  it('draws nothing cheerful for a failed load', () => {
+    const { container } = render(<ErrorState onRetry={() => {}} />)
+    expect(screen.getByRole('alert')).toHaveTextContent('Something went wrong')
+    expect(container.querySelector('svg')).toBeNull()
   })
 })
