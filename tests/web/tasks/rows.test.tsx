@@ -37,6 +37,15 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+describe('long names', () => {
+  it('lets a project name with no spaces break instead of widening the page', async () => {
+    const projectName = 'W'.repeat(60)
+    const task = oneTask({ projectName, dueDate: today })
+    await renderTasks(server(task.list), '/today')
+    expect(await main().findByText(projectName)).toHaveClass('min-w-0', '[overflow-wrap:anywhere]')
+  })
+})
+
 describe('completing and reopening', () => {
   it('completes, then reopens from the completed list', async () => {
     const user = userEvent.setup()
