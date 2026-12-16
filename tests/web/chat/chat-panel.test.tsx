@@ -215,8 +215,7 @@ describe('chat panel with a model', () => {
     const list = await screen.findByRole('list', { name: 'Conversation' })
     expect(await within(list).findByText('Looked up 2 tasks')).toBeInTheDocument()
     expect(within(list).getByText('Looked up 1 project')).toBeInTheDocument()
-    expect(within(list).getByText('Could not complete the task')).toBeInTheDocument()
-    expect(within(list).getByText('That task was not found.')).toBeInTheDocument()
+    expect(within(list).getByText('Could not find that task')).toBeInTheDocument()
     expect(
       within(list).getByText('The assistant made a request that was not valid.'),
     ).toBeInTheDocument()
@@ -242,6 +241,47 @@ describe('chat panel with a model', () => {
     expect(invalidate).toHaveBeenCalledTimes(1)
   })
 
+  it('refreshes again in a new chat that numbers its calls the same way', async () => {
+    const { user } = setup({
+      answers: [
+        () => streamed(created),
+        () =>
+          Response.json(
+            { error: { code: 'PAYLOAD_TOO_LARGE', message: 'That message is too large.' } },
+            { status: 413 },
+          ),
+        () => streamed(created),
+      ],
+    })
+    await write(user, 'add rent')
+    await screen.findByRole('button', { name: /Created 'Pay rent'/ })
+    await write(user, 'more')
+    await user.click(await screen.findByRole('button', { name: 'Start a new chat' }))
+    highlightStore.clear()
+    await write(user, 'add rent')
+    await screen.findByRole('button', { name: /Created 'Pay rent'/ })
+    expect(highlightStore.get()).toBe('task-1')
+  })
+
+  it('names the missing project, not the task, when a move fails', async () => {
+    const { user } = setup({
+      answers: [
+        () =>
+          streamed((writer) =>
+            toolResult(
+              writer,
+              'a',
+              'updateTask',
+              { id: 'x', projectId: 'gone' },
+              { ok: false, code: 'NOT_FOUND', message: 'That project was not found.' },
+            ),
+          ),
+      ],
+    })
+    await write(user, 'move it')
+    expect(await screen.findByText('Could not update the task')).toBeInTheDocument()
+    expect(screen.getByText('That project was not found.')).toBeInTheDocument()
+  })
   it('does not offer the receipt of a deleted task as a link', async () => {
     const { user } = setup({
       answers: [

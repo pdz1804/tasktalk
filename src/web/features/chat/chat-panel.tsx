@@ -45,10 +45,12 @@ function useReceiptEffects(messages: ReturnType<typeof useChat>['messages']) {
   useEffect(() => {
     for (const message of messages) {
       for (const part of message.parts) {
-        if (!isToolUIPart(part) || handled.current.has(part.toolCallId)) continue
+        if (!isToolUIPart(part)) continue
+        // A call id is only unique within its answer: a new chat may number its calls again.
+        const key = `${message.id}:${part.toolCallId}`
         const receipt = receiptOf(part)
-        if (!receipt) continue
-        handled.current.add(part.toolCallId)
+        if (!receipt || handled.current.has(key)) continue
+        handled.current.add(key)
         void invalidateAll(client)
         if (receipt.action !== 'deleted') highlightStore.highlight(receipt.taskId)
       }

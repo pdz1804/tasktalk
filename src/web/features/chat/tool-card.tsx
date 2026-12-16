@@ -37,6 +37,12 @@ const failureHeadlines: Record<string, string> = {
   deleteTask: 'Could not delete the task',
 }
 
+/** A change of project can miss the project instead, and then the server's sentence says so. */
+const meansMissingTask = (name: string, input: unknown): boolean =>
+  name === 'completeTask' ||
+  name === 'deleteTask' ||
+  (name === 'updateTask' && (input as { projectId?: unknown } | null)?.projectId === undefined)
+
 const cardStyles =
   'flex w-full items-start gap-2 rounded-lg border border-line bg-raised px-3 py-2 text-left [overflow-wrap:anywhere]'
 
@@ -125,6 +131,9 @@ export function ToolCard({ part, busy, deleted, onAnswer }: ToolCardProps) {
       if (receipt) return <ReceiptCard receipt={receipt} gone={deleted.has(receipt.taskId)} />
       const failure = toolFailureSchema.safeParse(part.output)
       if (failure.success) {
+        if (failure.data.code === 'NOT_FOUND' && meansMissingTask(name, part.input)) {
+          return <Card icon={CircleAlert}>Could not find that task</Card>
+        }
         return (
           <Card icon={CircleAlert}>
             <p className="font-medium">{failureHeadlines[name] ?? 'That did not work'}</p>
