@@ -5,6 +5,8 @@ import type { Priority, Task, UpdateTaskInput } from '../../../shared/tasks.ts'
 import { toast } from '../../components/ui/toast.tsx'
 import { ApiError, api, unwrap } from '../../lib/api.ts'
 import { invalidateAll, queryKeys } from '../../lib/query.ts'
+import { usePrefersReducedMotion } from '../../lib/use-media-query.ts'
+import { completionsSeen, startCompletion } from './completion.ts'
 import { taskListsKey } from './queries.ts'
 
 function patchCachedTask(client: QueryClient, taskId: string, patch: Partial<Task>): void {
@@ -32,6 +34,7 @@ type Change = { kind: 'status'; done: boolean } | { kind: 'priority'; priority: 
 /** Checkbox and priority: the row changes at once and goes back when the server refuses. */
 export function useQuickChange(task: Task) {
   const client = useQueryClient()
+  const reducedMotion = usePrefersReducedMotion()
   return useMutation({
     mutationFn: async (change: Change) => {
       const param = { id: task.id }
@@ -43,6 +46,7 @@ export function useQuickChange(task: Task) {
       return unwrap(await (change.done ? route.complete : route.reopen).$post({ param }))
     },
     onMutate: async (change) => {
+      if (change.kind === 'status' && change.done) startCompletion(reducedMotion)
       await client.cancelQueries({ queryKey: taskListsKey })
       const before: Partial<Task> =
         change.kind === 'status' ? { status: task.status } : { priority: task.priority }
@@ -59,7 +63,11 @@ export function useQuickChange(task: Task) {
       else toast({ title: 'Could not save', description: messageOf(error), variant: 'error' })
     },
     // After a refusal too: the reads cancelled above are not started again by themselves.
-    onSettled: () => invalidateAll(client),
+    // A completed row leaves the list with this, so it waits until the change has been seen.
+    onSettled: async () => {
+      await completionsSeen()
+      return invalidateAll(client)
+    },
   })
 }
 

@@ -33,8 +33,8 @@ function Entry({ to, icon: Icon, name, count }: EntryProps) {
       to={to}
       className={({ isActive }) =>
         cn(
-          'flex h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-2 hover:bg-hover md:h-8',
-          isActive && 'bg-accent-soft font-semibold',
+          'flex h-10 min-w-0 flex-1 items-center gap-2 px-2 transition-colors duration-(--dur-fast) hover:bg-hover md:h-8',
+          isActive ? 'font-bold shadow-[inset_3px_0_0_var(--accent)]' : 'rounded-control',
         )
       }
     >
@@ -101,7 +101,10 @@ function RowMenu({ label, actions }: { label: string; actions: RowAction[] }) {
 
 function Heading({ id, children }: { id: string; children: ReactNode }) {
   return (
-    <h2 id={id} className="px-2 pt-4 pb-1 text-xs font-semibold text-fg-muted">
+    <h2
+      id={id}
+      className="mb-1 border-b border-line px-1.5 pt-4 pb-0.5 font-display text-[0.95rem] text-fg-muted italic"
+    >
       {children}
     </h2>
   )

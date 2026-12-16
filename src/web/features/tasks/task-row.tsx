@@ -19,9 +19,11 @@ interface TaskRowProps {
   task: Task
   today: string
   showProject: boolean
+  /** The list holds open tasks only, so completing this one takes it off the screen. */
+  leavesWhenDone: boolean
 }
 
-export function TaskRow({ task, today, showProject }: TaskRowProps) {
+export function TaskRow({ task, today, showProject, leavesWhenDone }: TaskRowProps) {
   const row = useRef<HTMLLIElement>(null)
   const highlighted = useHighlightedTaskId() === task.id
   const quick = useQuickChange(task)
@@ -40,7 +42,11 @@ export function TaskRow({ task, today, showProject }: TaskRowProps) {
       data-task={task.id}
       data-highlighted={highlighted || undefined}
       className={cn(
-        'flex items-start gap-3 rounded-md border-b border-line px-2 py-1.5 transition-colors',
+        // The margin keeps a row scrolled into view clear of the group heading that stays on top.
+        'group flex scroll-mt-14 items-start gap-2 border-b border-line px-1 py-1.5',
+        'transition-[opacity,background-color] duration-(--dur-done) ease-in hover:bg-hover',
+        'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent has-[:focus-visible]:ring-inset',
+        done && leavesWhenDone && 'opacity-40',
         highlighted && 'bg-accent-soft ring-2 ring-accent',
       )}
     >
@@ -51,7 +57,8 @@ export function TaskRow({ task, today, showProject }: TaskRowProps) {
           data-control="done"
           // Not `disabled`, which would drop the focus to the page while the save is on its way.
           aria-disabled={quick.isPending || undefined}
-          className="aria-disabled:opacity-50"
+          // A tick being saved stays at full strength, or it could hardly be seen being drawn.
+          className="aria-disabled:data-[state=unchecked]:opacity-50"
           onCheckedChange={(checked) => {
             if (!quick.isPending) quick.mutate({ kind: 'status', done: checked === true })
           }}
@@ -66,11 +73,23 @@ export function TaskRow({ task, today, showProject }: TaskRowProps) {
             label={`Title of ${task.title}`}
             buttonLabel={`Edit title: ${task.title}`}
             maxLength={limits.taskTitle.max}
-            className={cn('w-full break-words', done && 'text-fg-muted line-through')}
+            className={cn(
+              'w-full font-display text-[1.08rem] font-medium break-words',
+              done && 'text-fg-muted',
+            )}
             check={(draft) => taskTitleSchema.safeParse(draft).error?.issues[0]?.message}
             save={(draft) => save({ title: draft.trim() })}
           >
-            {task.title}
+            {/* A line drawn along the words, one line of text after the other. */}
+            <span
+              className={cn(
+                'bg-[linear-gradient(currentColor,currentColor)] bg-[position:0_55%] bg-no-repeat',
+                'transition-[background-size] duration-(--dur-done) ease-(--ease-settle)',
+                done ? 'bg-[length:100%_1px] forced-colors:line-through' : 'bg-[length:0%_1px]',
+              )}
+            >
+              {task.title}
+            </span>
           </InlineField>
         </div>
 
@@ -81,7 +100,10 @@ export function TaskRow({ task, today, showProject }: TaskRowProps) {
               value={task.dueDate ?? ''}
               label={`Due date of ${task.title}`}
               buttonLabel={`Due date of ${task.title}: ${due}`}
-              className={cn('tabular text-xs', overdue ? 'text-danger' : 'text-fg-muted')}
+              className={cn(
+                'tabular text-xs',
+                overdue ? 'font-semibold text-danger' : 'text-fg-muted',
+              )}
               check={(draft) =>
                 draft === '' ? undefined : dateSchema.safeParse(draft).error?.issues[0]?.message
               }
@@ -104,7 +126,7 @@ export function TaskRow({ task, today, showProject }: TaskRowProps) {
             />
             <Select
               aria-label={`Priority of ${task.title}`}
-              className="w-28 text-xs"
+              className="w-28 border-transparent bg-transparent text-xs hover:border-control"
               options={priorityOptions}
               value={task.priority}
               onValueChange={(value) => {
@@ -120,7 +142,10 @@ export function TaskRow({ task, today, showProject }: TaskRowProps) {
             </span>
           )}
           {task.labels.map((label) => (
-            <span key={label} className="rounded-sm bg-hover px-1.5 text-xs break-all">
+            <span
+              key={label}
+              className="rounded-control border border-control px-1.5 font-display text-[0.8125rem] break-all italic"
+            >
               {label}
             </span>
           ))}
@@ -131,6 +156,8 @@ export function TaskRow({ task, today, showProject }: TaskRowProps) {
         variant="ghost"
         size="icon"
         data-control="edit"
+        // Out of sight only where a pointer can bring it back; it stays in the tab order.
+        className="group-focus-within:opacity-100 group-hover:opacity-100 md:[@media(hover:hover)_and_(pointer:fine)]:opacity-0"
         aria-label={`Edit details of ${task.title}`}
         onClick={() => dialogBus.open({ kind: 'task', mode: 'edit', taskId: task.id })}
       >
