@@ -41,7 +41,10 @@ export function chatApp(
     if (user) c.set('userId', user)
     await next()
   })
-  app.route('/api', createChatRoutes(database, config, getModel, routeOptions))
+  app.route(
+    '/api',
+    createChatRoutes(database, config, getModel, { log: () => {}, ...routeOptions }),
+  )
   return app
 }
 

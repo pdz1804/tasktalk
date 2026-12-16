@@ -7,6 +7,7 @@ import {
   type TestUser,
 } from '../../helpers/db.ts'
 import * as services from '../../../src/server/services/index.ts'
+import { TOOL_CALL_ERROR_TEXT } from '../../../src/server/ai/chat-route.ts'
 import type { Database } from '../../../src/server/types.ts'
 import {
   TODAY,
@@ -187,20 +188,26 @@ describe('createTask', () => {
   it('refuses a value outside an enum, for create and for update, and changes nothing', async () => {
     const task = services.createTask(database, a.id, { title: 'Keep' })
     const before = snapshot(database)
+    const logged: string[] = []
     for (const [name, input] of [
       ['createTask', { title: 'New', priority: 'extreme' }],
       ['updateTask', { id: task.id, priority: 'extreme' }],
       ['listTasks', { status: 'finished' }],
     ] as const) {
       const model = modelOf(toolCallStep({ name, input }), textStep('done'))
-      const response = await post(chatApp(database, providing(model)), [userMessage('go')], {
-        user: a.id,
-      })
+      const response = await post(
+        chatApp(database, providing(model), { log: (message) => logged.push(message) }),
+        [userMessage('go')],
+        { user: a.id },
+      )
       const chunks = await readChunks(response)
       expect(chunksOfType(chunks, 'tool-input-error')).toHaveLength(1)
       expect(chunksOfType(chunks, 'tool-output-available')).toHaveLength(0)
+      expect(chunksOfType(chunks, 'error')).toEqual([])
+      expect(chunksOfType(chunks, 'tool-input-error')[0]?.errorText).toBe(TOOL_CALL_ERROR_TEXT)
     }
     expect(snapshot(database)).toEqual(before)
+    expect(logged).toEqual([])
   })
 
   it('refuses invalid arguments before any service runs, and the model may try again', async () => {

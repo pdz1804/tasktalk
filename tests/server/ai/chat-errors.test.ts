@@ -185,21 +185,25 @@ describe('when the model fails', () => {
   })
 
   it('is not an error when the browser closes the connection mid-answer', async () => {
+    let modelSignal: AbortSignal | undefined
     const slow = new MockLanguageModelV4({
-      doStream: async () => ({
-        stream: simulateReadableStream({
-          chunks: [
-            { type: 'stream-start' as const, warnings: [] },
-            { type: 'text-start' as const, id: 't' },
-            ...Array.from({ length: 20 }, () => ({
-              type: 'text-delta' as const,
-              id: 't',
-              delta: 'word ',
-            })),
-          ],
-          chunkDelayInMs: 10,
-        }),
-      }),
+      doStream: async (options) => {
+        modelSignal = options.abortSignal
+        return {
+          stream: simulateReadableStream({
+            chunks: [
+              { type: 'stream-start' as const, warnings: [] },
+              { type: 'text-start' as const, id: 't' },
+              ...Array.from({ length: 20 }, () => ({
+                type: 'text-delta' as const,
+                id: 't',
+                delta: 'word ',
+              })),
+            ],
+            chunkDelayInMs: 10,
+          }),
+        }
+      },
     })
     const response = await send(chatApp(database, providing(slow), { log }))
     const reader = response.body?.getReader()
@@ -207,5 +211,6 @@ describe('when the model fails', () => {
     await reader?.cancel()
     await new Promise((resolve) => setTimeout(resolve, 100))
     expect(logged).toEqual([])
+    expect(modelSignal?.aborted).toBe(true)
   })
 })

@@ -27,6 +27,10 @@
 // 5. A reload loses the pending approval: the conversation is only in the tab. A forged or
 //    unsigned approval makes the stream fail with the one readable error and deletes nothing.
 //
+// A `tool-input-error` part (the model sent arguments that fail the tool schema) is NOT the stream
+// error: it is recoverable, the stream continues and the model may call again. Render it as a
+// quiet note or not at all, never with "Try again". Only a stream `error` part is fatal.
+//
 // Errors: a refusal before streaming is the usual JSON error body (400, 413, 429, 503). A failure
 // while streaming (provider down, wrong key, no output for 60 seconds, a broken answer) is one
 // stream `error` part whose `errorText` is the fixed sentence `MODEL_ERROR_TEXT`: show it as it is,
@@ -34,6 +38,8 @@
 
 import { createHmac, randomUUID } from 'node:crypto'
 import {
+  InvalidToolInputError,
+  NoSuchToolError,
   convertToModelMessages,
   createUIMessageStreamResponse,
   isStepCount,
@@ -64,6 +70,9 @@ export const MAX_STEPS = 5
 export const MODEL_TIMEOUT_MS = 60_000
 
 /** The only text a model failure shows the person. */
+/** Shown with a `tool-input-error` part: the stream goes on, the model may try again. */
+export const TOOL_CALL_ERROR_TEXT = 'The assistant made a request that was not valid.'
+
 export const MODEL_ERROR_TEXT = 'The assistant could not answer. Try again.'
 
 /** What the browser posts. Other keys of the `useChat` body (such as `id`) are ignored. */
@@ -119,6 +128,16 @@ export function createChatRoutes(
     log('MODEL_ERROR', describeFailure(error, config.ai.apiKey))
     return MODEL_ERROR_TEXT
   }
+
+  /**
+   * A tool call the model got wrong (bad arguments, an unknown tool) is not a failure of the
+   * stream: the model sees the error and may try again. It is not logged as a model error and
+   * does not carry the fatal sentence.
+   */
+  const streamErrorText = (error: unknown): string =>
+    InvalidToolInputError.isInstance(error) || NoSuchToolError.isInstance(error)
+      ? TOOL_CALL_ERROR_TEXT
+      : modelErrorText(error)
 
   return new Hono<ChatEnv>()
     .onError(createErrorHandler(log))
@@ -196,7 +215,7 @@ export function createChatRoutes(
           tools,
           originalMessages: messages,
           generateMessageId: () => randomUUID(),
-          onError: (error) => (gone ? MODEL_ERROR_TEXT : modelErrorText(error)),
+          onError: (error) => (gone ? MODEL_ERROR_TEXT : streamErrorText(error)),
         })
         const reported = reportFailures(chunks, {
           timedOut: () => timedOut,
