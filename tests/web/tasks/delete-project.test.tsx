@@ -8,6 +8,11 @@ import { renderApp, stubBrowserApis, stubMatchMedia } from '../foundation/helper
 import { makeTask, projects } from './fixtures.ts'
 import { failure, server } from './helpers.tsx'
 
+// The first test of the file waits for the screens to be loaded, which takes seconds on a busy
+// machine.
+vi.setConfig({ testTimeout: 30_000 })
+const slow = { timeout: 10_000 }
+
 beforeEach(() => {
   stubMatchMedia({ width: 1280 })
   stubBrowserApis()
@@ -45,8 +50,8 @@ async function onProjectPage() {
     fetch,
     path: '/projects/p1',
   })
-  await screen.findByRole('heading', { level: 1, name: 'Home' })
-  await screen.findByRole('button', { name: 'Edit title: Pay rent' })
+  await screen.findByRole('heading', { level: 1, name: 'Home' }, slow)
+  await screen.findByRole('button', { name: 'Edit title: Pay rent' }, slow)
   return { ...app, asked }
 }
 

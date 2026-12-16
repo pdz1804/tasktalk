@@ -11,6 +11,10 @@ import { renderTasks, server } from './helpers.tsx'
 const main = () => within(screen.getByRole('main'))
 const root = document.documentElement
 
+// The first test of the file waits for the screens to be loaded, which takes seconds on a busy
+// machine.
+vi.setConfig({ testTimeout: 30_000 })
+
 beforeEach(() => {
   stubBrowserApis()
   // jsdom loads no stylesheet, so the token the app reads is set by hand.
@@ -40,7 +44,11 @@ async function completeAtOnce(view = '/inbox') {
     },
   })
   await renderTasks(fetch, view)
-  const box = await main().findByRole('checkbox', { name: 'Complete Pay rent' })
+  const box = await main().findByRole(
+    'checkbox',
+    { name: 'Complete Pay rent' },
+    { timeout: 10_000 },
+  )
   const clicked = performance.now()
   await userEvent.setup().click(box)
   return { asked, clicked }
@@ -51,14 +59,24 @@ const row = () => screen.getByRole('main').querySelector('[data-task="t1"]')
 describe('completing a task in the open list', () => {
   it('keeps the row on screen while the tick, the strike and the fade are seen', async () => {
     stubMatchMedia()
+    // Noted as the page changes: a busy machine can be late to look for a row that stays briefly.
+    const seen = { fade: false, strike: false, fullTick: false }
+    const watch = new MutationObserver(() => {
+      const item = row()
+      if (!item?.classList.contains('opacity-40')) return
+      const tick = within(item as HTMLElement).getByRole('checkbox', { name: 'Reopen Pay rent' })
+      seen.fade = item.classList.contains('duration-(--dur-done)')
+      seen.strike = within(item as HTMLElement)
+        .getByText('Pay rent')
+        .classList.contains('bg-[length:100%_1px]')
+      seen.fullTick = !tick.classList.contains('aria-disabled:opacity-50')
+    })
+    watch.observe(document.body, { subtree: true, childList: true, attributes: true })
     const { asked, clicked } = await completeAtOnce()
 
-    expect(row()).toHaveClass('opacity-40', 'duration-(--dur-done)')
-    expect(main().getByText('Pay rent')).toHaveClass('bg-[length:100%_1px]')
-    const tick = main().getByRole('checkbox', { name: 'Reopen Pay rent' })
-    expect(tick).not.toHaveClass('aria-disabled:opacity-50')
-
     await waitFor(() => expect(row()).toBeNull())
+    watch.disconnect()
+    expect(seen).toEqual({ fade: true, strike: true, fullTick: true })
     expect((asked[1] as number) - clicked).toBeGreaterThanOrEqual(240)
   })
 })

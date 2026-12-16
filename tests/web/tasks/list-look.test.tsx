@@ -7,6 +7,11 @@ import { renderTasks, server } from './helpers.tsx'
 
 const main = () => within(screen.getByRole('main'))
 
+// The first test of the file waits for the screens to be loaded, which takes seconds on a busy
+// machine.
+vi.setConfig({ testTimeout: 30_000 })
+const slow = { timeout: 10_000 }
+
 beforeEach(() => {
   stubMatchMedia({ width: 1280 })
   stubBrowserApis()
@@ -18,7 +23,7 @@ afterEach(() => {
 describe('the task list', () => {
   it('hides a row action only where a pointer or the keyboard can bring it back', async () => {
     await renderTasks(server(() => [makeTask()]))
-    const edit = await main().findByRole('button', { name: 'Edit details of Pay rent' })
+    const edit = await main().findByRole('button', { name: 'Edit details of Pay rent' }, slow)
 
     // From 768 px with a mouse only: a phone and a touch screen always show it.
     expect(edit).toHaveClass(
@@ -37,7 +42,7 @@ describe('the task list', () => {
         makeTask({ id: 't2', title: 'Other', dueDate: today }),
       ]),
     )
-    const heading = await main().findByRole('heading', { level: 2, name: 'Today' })
+    const heading = await main().findByRole('heading', { level: 2, name: 'Today' }, slow)
 
     expect(heading.parentElement).toHaveClass('sticky', 'top-0', 'bg-canvas')
     expect(heading.parentElement).toHaveTextContent('Today2')
