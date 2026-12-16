@@ -1,21 +1,17 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { createBrowserRouter } from 'react-router'
+import { App } from './app.tsx'
+import { registry } from './registry.ts'
+import { buildRoutes } from './router.tsx'
+import './styles/index.css'
 
-/** The page shown until the app shell replaces it. */
-export function Root() {
-  return (
-    <main>
-      <h1>TaskTalk</h1>
-      <p>Chat with your tasks.</p>
-    </main>
-  )
-}
-
+const router = createBrowserRouter(buildRoutes(registry))
 const container = document.getElementById('root')
 if (container) {
   createRoot(container).render(
     <StrictMode>
-      <Root />
+      <App router={router} />
     </StrictMode>,
   )
 }
