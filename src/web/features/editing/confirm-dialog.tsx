@@ -23,6 +23,8 @@ interface ConfirmDialogProps {
    * not to what opened the outer dialog.
    */
   nested?: boolean
+  /** Where focus goes on closing, when what opened the dialog is about to leave the page. */
+  returnTo?: () => HTMLElement | null
 }
 
 export function ConfirmDialog({
@@ -33,6 +35,7 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
   nested,
+  returnTo,
 }: ConfirmDialogProps) {
   const { pending, run } = useSubmit()
   const [error, setError] = useState<string>()
@@ -56,9 +59,10 @@ export function ConfirmDialog({
 
         {...(description === undefined ? {} : { description })}
         onCloseAutoFocus={(event) => {
-          if (asker instanceof HTMLElement && asker.isConnected) {
+          const target = returnTo?.() ?? asker
+          if (target instanceof HTMLElement && target.isConnected) {
             event.preventDefault()
-            asker.focus()
+            target.focus()
           }
         }}
       >

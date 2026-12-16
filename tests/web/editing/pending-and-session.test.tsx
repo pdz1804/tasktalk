@@ -61,6 +61,26 @@ describe('a save that is still out', () => {
     },
   )
 
+  // A browser takes focus to the page body when the focused control is switched off; jsdom leaves
+  // it on the control, so what is asked for is that the dialog itself has taken it.
+  it.each(saves)('holds focus on the dialog of %s', async (_, request, route, field, submit) => {
+    const t = await submitAndWait(request, route, field, submit)
+    expect(screen.getByRole('dialog')).toHaveFocus()
+
+    act(() => t.answer(broke()))
+    await screen.findByRole('alert')
+    await waitFor(() => expect(button(submit)).toHaveFocus())
+  })
+
+  it('holds focus on a confirmation while it is out', async () => {
+    const reply = held()
+    const t = setUp({ 'DELETE /api/projects/home': reply.handler })
+    await t.open({ kind: 'project', mode: 'delete', projectId: 'home' })
+    await t.user.click(await screen.findByRole('button', { name: 'Delete project' }))
+
+    expect(screen.getByRole('dialog')).toHaveFocus()
+  })
+
   it.each(saves)(
     'takes no more input into the dialog of %s',
     async (_, request, route, field, submit) => {

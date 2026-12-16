@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useMatch, useNavigate } from 'react-router'
 import { createProjectInputSchema } from '../../../shared/projects.ts'
@@ -100,6 +100,7 @@ function ExistingProject({ request }: { request: ExistingRequest }) {
   const project = projects.data?.find((item) => item.id === request.projectId)
   const missing = !project && projects.isSuccess && !projects.isFetching
   const close = () => closeRequest(request)
+  const deleted = useRef(false)
 
   useEffect(() => {
     if (missing) gone('Project')
@@ -113,13 +114,17 @@ function ExistingProject({ request }: { request: ExistingRequest }) {
         confirmLabel="Delete project"
         destructive
         onCancel={close}
+        // The button that asked is in the project's row, which is about to go.
+        returnTo={() => (deleted.current ? document.getElementById('main') : null)}
         onConfirm={async () => {
           try {
             await unwrap(await api.api.projects[':id'].$delete({ param: { id: project.id } }))
           } catch (error) {
-            if (isNotFound(error)) return gone('Project')
-            throw error
+            if (!isNotFound(error)) throw error
+            deleted.current = true
+            return gone('Project')
           }
+          deleted.current = true
           // The page of a deleted project has nothing to show. Leaving first also means the
           // refresh does not ask for that project's tasks.
           if (shown === project.id) await navigate('/inbox', { replace: true })

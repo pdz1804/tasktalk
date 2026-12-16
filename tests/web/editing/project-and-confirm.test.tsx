@@ -108,6 +108,19 @@ describe('project dialogs', () => {
     await waitFor(() => expect(t.router.state.location.pathname).toBe(to))
   })
 
+  // The button that asked sits in the row of the project, which leaves the page with it.
+  it.each([
+    ['deleted', noContent],
+    ['found already gone', projectGone],
+  ])('moves focus to the page once the project is %s', async (_, answer) => {
+    const t = setUp({ 'DELETE /api/projects/home': answer })
+    await t.open(remove)
+    await t.user.click(await screen.findByRole('button', { name: 'Delete project' }))
+
+    await closed()
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus())
+  })
+
   it.each([
     ['rename', 'The Inbox cannot be renamed.'],
     ['delete', 'The Inbox cannot be deleted.'],

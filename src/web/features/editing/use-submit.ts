@@ -18,6 +18,8 @@ export function useSubmit() {
     if (busy.current) return
     busy.current = true
     asker.current = document.activeElement
+    // Switching off the focused control drops focus to the page body: the dialog holds it instead.
+    asker.current?.closest<HTMLElement>('[role="dialog"]')?.focus()
     setPending(true)
     try {
       await task()
