@@ -1,6 +1,18 @@
 {
   "kind": "app",
-  "requiredChecks": ["secrets", "private-check", "workflows", "commits", "dependencies", "gate"],
+  "requiredChecks": [
+    "secrets",
+    "private-check",
+    "workflows",
+    "commits",
+    "dependencies",
+    "lint",
+    "typecheck",
+    "unit (ubuntu-latest)",
+    "unit (windows-latest)",
+    "build",
+    "gate"
+  ],
   "gateJob": "gate",
   "skippable": {},
   "knownLogLines": [],
