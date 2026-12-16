@@ -1,6 +1,6 @@
 {
   "kind": "app",
-  "requiredChecks": ["gate"],
+  "requiredChecks": ["secrets", "private-check", "workflows", "commits", "dependencies", "gate"],
   "gateJob": "gate",
   "skippable": {},
   "knownLogLines": [],
