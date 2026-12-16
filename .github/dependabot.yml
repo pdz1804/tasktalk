@@ -9,4 +9,12 @@ updates:
     groups:
       actions:
         patterns: ["*"]
-  # The npm ecosystem is added with the scaffold, in the same pull request that adds package.json.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "chore"
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
