@@ -89,6 +89,7 @@ export function setUp(handlers: Handlers = {}) {
       './features/editing/index.ts': editing,
       './features/page/index.ts': {
         routes: [{ path: '/', element: <button type="button">Opener</button> }],
+        sidebar: () => <button type="button">From the sidebar</button>,
       },
     },
   })

@@ -8,7 +8,7 @@ import { Dialog, DialogContent } from '../../components/ui/dialog.tsx'
 import { Input } from '../../components/ui/input.tsx'
 import { api, unwrap } from '../../lib/api.ts'
 import type { DialogRequest } from '../../lib/dialog-bus.ts'
-import { closeRequest, isNotFound, useGone, useSaved } from './close.ts'
+import { closeRequest, isNotFound, keepEscape, useGone, useSaved } from './close.ts'
 import { ConfirmDialog } from './confirm-dialog.tsx'
 import { useProjects } from './data.ts'
 import { Field, FormError } from './field.tsx'
@@ -120,7 +120,7 @@ function ExistingProject({ request }: { request: ExistingRequest }) {
 
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent title={titles[request.mode]}>
+      <DialogContent title={titles[request.mode]} onKeyDown={keepEscape}>
         {project?.isInbox ? (
           <>
             <p>The Inbox cannot be {request.mode === 'rename' ? 'renamed' : 'deleted'}.</p>
@@ -148,7 +148,7 @@ export function ProjectDialog({ request }: { request: ProjectRequest }) {
   if (request.mode !== 'create') return <ExistingProject request={request} />
   return (
     <Dialog open onOpenChange={(open) => !open && closeRequest(request)}>
-      <DialogContent title={titles.create}>
+      <DialogContent title={titles.create} onKeyDown={keepEscape}>
         <NameForm request={request} />
       </DialogContent>
     </Dialog>

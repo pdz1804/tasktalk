@@ -13,6 +13,14 @@ export function closeRequest(request: DialogRequest): void {
   if (dialogBus.get() === request) dialogBus.close()
 }
 
+/**
+ * The page's slide-over panels close on Escape too. A key pressed in a dialog, or in a list it
+ * opened, is the dialog's alone.
+ */
+export function keepEscape(event: { key: string; stopPropagation: () => void }): void {
+  if (event.key === 'Escape') event.stopPropagation()
+}
+
 export const isNotFound = (error: unknown): boolean =>
   error instanceof ApiError && error.status === 404
 

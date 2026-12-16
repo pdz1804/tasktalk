@@ -174,6 +174,8 @@ describe('confirmations asked through the dialog bus', () => {
     await closed()
     expect(onConfirm).toHaveBeenCalledTimes(1)
     expect(t.sent('DELETE')).toHaveLength(1)
+    // The caller only supplies the action: the lists are refreshed here.
+    expect(t.invalidated()).toBe(true)
   })
 
   it('leaves everything alone on Cancel or Escape and returns focus', async () => {
