@@ -104,6 +104,9 @@ test('edit inline and in the dialog, delete, search and filter', async ({ page, 
     await editDialog.getByRole('button', { name: 'Save' }).click()
     await expect(editDialog).toHaveCount(0)
     await expect(row(page, 'Oil the lock')).toBeVisible()
+    await expect
+      .poll(async () => (await account.api.listTasks()).map((task) => task.notes))
+      .toContain('The front door.')
   })
 
   await test.step('search and filter show how many match', async () => {

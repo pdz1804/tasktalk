@@ -15,6 +15,10 @@ test('one person never sees or changes the tasks of another', async ({
     dueDate: today(),
   })
 
+  // One in the Inbox and one still to come, so those views have something of A's to leak.
+  await a.api.addTask({ title: 'Hidden private note' })
+  await a.api.addTask({ title: 'Later private job', dueDate: '2099-01-01' })
+
   const other = await browser.newContext({ baseURL: baseURL! })
   const b = await signInNewAccount(other)
   const theirs = await other.newPage()

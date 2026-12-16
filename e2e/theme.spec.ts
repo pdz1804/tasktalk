@@ -86,6 +86,16 @@ test('with reduced motion the highlight and the transitions do not animate', asy
   expect(await longestMotion(page)).toBeGreaterThan(0.1)
 
   await page.emulateMedia({ reducedMotion: 'reduce' })
+  // A scroll started by a script has no CSS duration to read, so note how a row asks to be scrolled.
+  await page.evaluate(() => {
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (options) {
+      if (this.matches('[data-task]')) {
+        document.body.dataset.scroll = (options as ScrollIntoViewOptions).behavior
+      }
+      original.call(this, options)
+    }
+  })
   await say(page, 'create-two-complete-one')
   await answered(page)
   // The last receipt flashed a task that has left the list; ask for one that is still there.
@@ -94,4 +104,5 @@ test('with reduced motion the highlight and the transitions do not animate', asy
     .click()
   await expect(row(page, 'Call the dentist')).toHaveAttribute('data-highlighted', 'true')
   expect(await longestMotion(page)).toBeLessThan(0.001)
+  await expect(page.locator('body')).toHaveAttribute('data-scroll', 'auto')
 })
