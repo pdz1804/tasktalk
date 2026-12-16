@@ -1,0 +1,3 @@
+#!/bin/sh
+# Thin wrapper: the logic is Node, so it runs the same on Windows and Linux.
+exec node "$(dirname "$0")/commit-msg.mjs" "$@"

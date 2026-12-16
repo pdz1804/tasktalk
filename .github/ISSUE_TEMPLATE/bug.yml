@@ -1,0 +1,24 @@
+name: Bug
+description: Something does not work as the docs say
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The steps you took and what you saw. Do not paste keys or personal data.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: TaskTalk version or commit, Node version, operating system, browser.
+    validations:
+      required: true

@@ -1,0 +1,12 @@
+{
+  "kind": "app",
+  "requiredChecks": ["gate"],
+  "gateJob": "gate",
+  "skippable": {},
+  "knownLogLines": [],
+  "humanApproval": false,
+  "reviewBot": false,
+  "tracker": "github",
+  "worktreeSafeIgnored": ["node_modules/", "dist/", "data/", "playwright-report/", "test-results/"],
+  "testMap": "docs/architecture/tests.md"
+}
