@@ -99,3 +99,4 @@ Words used below: a **view** is a list of tasks chosen by the sidebar (Inbox, To
 | Version | Date | Change |
 |---|---|---|
 | 1.0 | 2026-12-16 | First version |
+| 1.1 | 2026-12-17 | Status from accepted to done after the release check; no change to the content |
