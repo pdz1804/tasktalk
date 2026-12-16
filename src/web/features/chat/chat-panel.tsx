@@ -1,0 +1,221 @@
+import { useChat } from '@ai-sdk/react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  DefaultChatTransport,
+  isToolUIPart,
+  lastAssistantMessageIsCompleteWithApprovalResponses,
+} from 'ai'
+import { useEffect, useRef, useState } from 'react'
+import { ErrorState } from '../../components/empty-state.tsx'
+import { Button } from '../../components/ui/button.tsx'
+import { apiFetch, apiSend, ApiError, toApiError, todayParam } from '../../lib/api.ts'
+import { highlightStore } from '../../lib/highlight.ts'
+import { invalidateAll } from '../../lib/query.ts'
+import { Composer } from './composer.tsx'
+import {
+  announcements,
+  awaitsApproval,
+  errorSentence,
+  historyForNewMessage,
+  historyForRetry,
+  receiptOf,
+} from './conversation.ts'
+import { MessageList } from './message-list.tsx'
+
+export const NO_MODEL_TEXT = 'No AI model configured - set AI_API_KEY in .env'
+
+export const EXAMPLE_PROMPTS = [
+  'Add "Water the plants" for Friday',
+  'What is due this week?',
+  'Mark "Buy milk" as done',
+]
+
+/** The chat route through the app's one way out, with a refusal read into its own sentence. */
+const chatFetch: typeof fetch = async (input, init) => {
+  const response = await apiSend(input, init)
+  if (!response.ok) throw await toApiError(response)
+  return response
+}
+
+/** Refreshes the lists once for every receipt that arrives, and flashes the task it is about. */
+function useReceiptEffects(messages: ReturnType<typeof useChat>['messages']) {
+  const client = useQueryClient()
+  const handled = useRef(new Set<string>())
+
+  useEffect(() => {
+    for (const message of messages) {
+      for (const part of message.parts) {
+        if (!isToolUIPart(part) || handled.current.has(part.toolCallId)) continue
+        const receipt = receiptOf(part)
+        if (!receipt) continue
+        handled.current.add(part.toolCallId)
+        void invalidateAll(client)
+        if (receipt.action !== 'deleted') highlightStore.highlight(receipt.taskId)
+      }
+    }
+  }, [messages, client])
+}
+
+/** Keeps the newest text in view unless the person has scrolled up to read. */
+function useFollowBottom(content: unknown) {
+  const ref = useRef<HTMLDivElement>(null)
+  const following = useRef(true)
+
+  useEffect(() => {
+    const element = ref.current
+    if (element && following.current) element.scrollTop = element.scrollHeight
+  }, [content])
+
+  return {
+    ref,
+    onScroll() {
+      const element = ref.current
+      if (!element) return
+      following.current = element.scrollHeight - element.scrollTop - element.clientHeight < 48
+    },
+    follow() {
+      following.current = true
+    },
+  }
+}
+
+export function ChatPanel() {
+  const client = useQueryClient()
+  const status = useQuery({
+    queryKey: ['chat', 'status'],
+    queryFn: () => apiFetch<{ configured: boolean }>('/chat/status'),
+  })
+  const [transport] = useState(
+    () =>
+      new DefaultChatTransport({ api: '/api/chat', body: () => todayParam(), fetch: chatFetch }),
+  )
+  const chat = useChat({
+    transport,
+    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
+    // A stopped or broken answer may have changed something before its receipt could arrive.
+    onFinish: ({ isAbort, isError, isDisconnect }) => {
+      if (isAbort || isError || isDisconnect) void invalidateAll(client)
+    },
+  })
+  const { messages, error } = chat
+  useReceiptEffects(messages)
+  const { ref: listRef, onScroll, follow } = useFollowBottom(messages)
+  const [draft, setDraft] = useState('')
+  const input = useRef<HTMLTextAreaElement>(null)
+
+  const configured = status.data?.configured === true
+  const busy = chat.status === 'submitted' || chat.status === 'streaming'
+  const pending = !busy && awaitsApproval(messages)
+  const blocked = !configured || pending
+
+  const send = (text: string) => {
+    if (blocked || busy || text.trim() === '') return
+    chat.clearError()
+    chat.setMessages(historyForNewMessage(messages))
+    follow()
+    setDraft('')
+    void chat.sendMessage({ text: text.trim() })
+  }
+
+  const retry = () => {
+    chat.clearError()
+    chat.setMessages(historyForRetry(messages))
+    follow()
+    input.current?.focus()
+    void chat.sendMessage()
+  }
+
+  const startOver = () => {
+    chat.clearError()
+    chat.setMessages([])
+    input.current?.focus()
+  }
+
+  const answer = (id: string, approved: boolean) => {
+    // The buttons go away with the answer, so focus moves to the conversation first.
+    listRef.current?.focus()
+    follow()
+    void chat.addToolApprovalResponse({ id, approved })
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex h-14 shrink-0 items-center border-b border-line px-4 md:max-lg:sr-only">
+        <h2 className="text-base font-semibold">Assistant</h2>
+      </div>
+
+      <div
+        ref={listRef}
+        onScroll={onScroll}
+        tabIndex={0}
+        role="region"
+        aria-label="Messages"
+        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3"
+      >
+        {status.isError && (
+          <ErrorState
+            title="Could not check the assistant"
+            description={status.error.message}
+            onRetry={() => void status.refetch()}
+          />
+        )}
+        {status.data && !status.data.configured && (
+          <p className="rounded-lg border border-line bg-raised px-3 py-2">{NO_MODEL_TEXT}</p>
+        )}
+        {configured && messages.length === 0 && (
+          <div className="flex flex-col gap-2 py-4">
+            <p className="font-medium">Ask about your tasks</p>
+            <p className="text-fg-muted">
+              Add, change and finish tasks by writing what you want. For example:
+            </p>
+            {EXAMPLE_PROMPTS.map((prompt) => (
+              <Button
+                key={prompt}
+                className="h-auto min-h-10 justify-start py-2 text-left whitespace-normal md:h-auto"
+                onClick={() => send(prompt)}
+              >
+                {prompt}
+              </Button>
+            ))}
+          </div>
+        )}
+        {messages.length > 0 && <MessageList messages={messages} busy={busy} onAnswer={answer} />}
+        {chat.status === 'submitted' && <p className="animate-pulse text-fg-muted">Thinking…</p>}
+        {error && (
+          <div
+            role="alert"
+            className="flex flex-col items-start gap-2 rounded-lg border border-danger px-3 py-2 [overflow-wrap:anywhere]"
+          >
+            <p>{errorSentence(error)}</p>
+            {error instanceof ApiError && error.code === 'PAYLOAD_TOO_LARGE' ? (
+              <Button variant="secondary" onClick={startOver}>
+                Start a new chat
+              </Button>
+            ) : (
+              <Button variant="secondary" onClick={retry}>
+                Try again
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div role="log" aria-live="polite" aria-label="Assistant updates" className="sr-only">
+        {announcements(messages, busy).map((entry) => (
+          <p key={entry.key}>{entry.text}</p>
+        ))}
+      </div>
+
+      <Composer
+        value={draft}
+        onChange={setDraft}
+        onSend={() => send(draft)}
+        onStop={() => void chat.stop()}
+        busy={busy}
+        disabled={blocked}
+        placeholder={pending ? 'Choose Delete or Keep first' : 'Write a message'}
+        inputRef={input}
+      />
+    </div>
+  )
+}
