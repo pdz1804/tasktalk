@@ -9,7 +9,9 @@ export default defineConfig({
   server: {
     port: 4311,
     strictPort: true,
-    proxy: { '/api': 'http://127.0.0.1:4310' },
+    // The API compares `Origin` with `Host` to refuse other sites, so the proxy must not rewrite
+    // `Host`, which the short string form of a proxy entry does.
+    proxy: { '/api': { target: 'http://127.0.0.1:4310', changeOrigin: false } },
   },
   preview: { port: 4311, strictPort: true },
 })

@@ -1,14 +1,17 @@
 import { existsSync } from 'node:fs'
 import { serve } from '@hono/node-server'
-import { createApp } from './app.ts'
+import { openApp } from './app.ts'
 import { ConfigError, loadConfig } from './config.ts'
+import { withWebApp } from './routes/site.ts'
 
 // .env is read when it exists; real environment variables win over it.
 if (existsSync('.env')) process.loadEnvFile('.env')
 
 try {
   const config = loadConfig()
-  serve({ fetch: createApp({ config }).fetch, port: config.port }, (info) => {
+  const { app } = openApp(config)
+  const site = withWebApp(app, { required: Boolean(process.env.SERVE_STATIC?.trim()) })
+  serve({ fetch: site.fetch, port: config.port }, (info) => {
     console.log(`API listening on http://localhost:${info.port}`)
   })
 } catch (error) {
