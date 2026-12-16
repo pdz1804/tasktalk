@@ -1,6 +1,8 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/geist';
 @import '@fontsource-variable/geist-mono';
+@import '@fontsource-variable/newsreader';
+@import '@fontsource-variable/newsreader/wght-italic.css';
 
 /* The theme is a class on <html>, set before the first paint by index.html and kept by the theme provider. */
 @custom-variant dark (&:where(.dark, .dark *));
@@ -8,6 +10,7 @@
 @theme {
   --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'Geist Mono Variable', ui-monospace, 'SFMono-Regular', monospace;
+  --font-display: 'Newsreader Variable', Georgia, 'Times New Roman', serif;
 }
 
 /* Utilities read the semantic names; the values below swap with the theme. */
@@ -29,50 +32,130 @@
   --color-priority-urgent: var(--priority-urgent);
   --color-priority-high: var(--priority-high);
   --color-priority-medium: var(--priority-medium);
+  --color-danger-soft: var(--danger-soft);
+  --color-bubble-me: var(--bubble-me);
+  --color-bubble-me-fg: var(--bubble-me-fg);
+  --color-scrim: var(--scrim);
+  --shadow-paper: var(--paper-shadow);
+  --shadow-sheet: var(--paper-shadow-lg);
+  --radius-control: var(--paper-radius);
+  --radius-panel: var(--paper-radius-lg);
+  --radius-check: var(--check-radius);
+
+  /* A bare `transition-*` utility runs at the app's pace. */
+  --default-transition-duration: var(--dur-fast);
+  --default-transition-timing-function: var(--ease-settle);
+
+  /* Ink is drawn and sheets are laid down: short and flat, without a bounce. */
+  --animate-draw: draw var(--dur-done) var(--ease-settle) backwards;
+  --animate-rise: rise var(--dur-med) var(--ease-settle) backwards;
+  --animate-lay: lay var(--dur-med) var(--ease-spring) backwards;
+  --animate-shimmer: sheen var(--dur-shimmer) linear infinite;
+  --animate-blink: blink var(--dur-blink) steps(1) infinite;
+
+  @keyframes draw {
+    from {
+      stroke-dashoffset: 24;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+  @keyframes lay {
+    from {
+      opacity: 0;
+      transform: translateY(10px) scale(0.97);
+    }
+  }
+  @keyframes sheen {
+    from {
+      background-position: 120% 0;
+    }
+    to {
+      background-position: -100% 0;
+    }
+  }
+  @keyframes blink {
+    50% {
+      opacity: 0;
+    }
+  }
 }
 
-/* Warm stone neutrals and one ink-teal accent. Muted text, control borders and priority dots are
-   picked to keep 4.5 to 1 (text) and 3 to 1 (controls) against the surface they sit on. */
+/* Ink and Paper: warm paper, one vermilion ink. Text keeps 4.5 to 1 and control borders 3 to 1
+   against every surface; the theme test reads these blocks. Names that Tailwind already defines
+   (radius, shadow, ease-out) carry their own names here so its utilities keep their meaning. */
 :root {
   color-scheme: light;
-  --canvas: var(--color-stone-50);
-  --panel: var(--color-stone-100);
-  --raised: #ffffff;
-  --hover: var(--color-stone-200);
-  --line: var(--color-stone-200);
-  --control: #8a837d;
-  --fg: var(--color-stone-900);
-  --fg-muted: var(--color-stone-600);
-  --accent: #0f766e;
-  --accent-hover: #115e59;
-  --accent-fg: #ffffff;
-  --accent-soft: color-mix(in oklab, #0f766e 12%, transparent);
-  --danger: #b91c1c;
-  --danger-fg: #ffffff;
-  --priority-urgent: #b4431c;
-  --priority-high: #b45309;
-  --priority-medium: #64748b;
+  --canvas: #f8f3e8;
+  --panel: #f0e9da;
+  --raised: #fdfaf3;
+  --hover: #ece3d0;
+  --line: #d8ccb4;
+  --control: #857861;
+  --fg: #231d15;
+  --fg-muted: #5b5040;
+  --accent: #9d3418;
+  --accent-hover: #832a12;
+  --accent-fg: #fdfaf3;
+  --accent-soft: #f0ddcd;
+  --danger: #a11d2b;
+  --danger-fg: #fdfaf3;
+  --danger-soft: #f3dcd6;
+  --priority-urgent: #a8361a;
+  --priority-high: #91590a;
+  --priority-medium: #6b6150;
+  --bubble-me: #2c251b;
+  --bubble-me-fg: #fbf6ea;
+  --scrim: #2a20104d;
+  --paper-shadow: 0 1px 2px #3a2c1014;
+  --paper-shadow-lg: 8px 8px 0 #2a201033;
+
+  /* Shape and motion are the same in both themes. */
+  --paper-radius: 3px;
+  --paper-radius-lg: 4px;
+  --check-radius: 2px;
+  --stroke: 1.6;
+  --dur-fast: 120ms;
+  --dur-med: 260ms;
+  --dur-done: 250ms;
+  --dur-shimmer: 1.4s;
+  --dur-blink: 1s;
+  --ease-settle: cubic-bezier(0.25, 0.6, 0.3, 1);
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .dark {
   color-scheme: dark;
-  --canvas: var(--color-stone-900);
-  --panel: var(--color-stone-950);
-  --raised: var(--color-stone-800);
-  --hover: var(--color-stone-700);
-  --line: var(--color-stone-800);
-  --control: #8a837d;
-  --fg: var(--color-stone-50);
-  --fg-muted: var(--color-stone-400);
-  --accent: #2dd4bf;
-  --accent-hover: #5eead4;
-  --accent-fg: var(--color-stone-950);
-  --accent-soft: color-mix(in oklab, #2dd4bf 16%, transparent);
-  --danger: #f87171;
-  --danger-fg: var(--color-stone-950);
-  --priority-urgent: #f0845a;
-  --priority-high: #fbbf24;
-  --priority-medium: #94a3b8;
+  --canvas: #181511;
+  --panel: #1f1b16;
+  --raised: #25201a;
+  --hover: #302a21;
+  --line: #403829;
+  --control: #8c806a;
+  --fg: #f1e9d8;
+  --fg-muted: #bcb09a;
+  --accent: #ee8f6c;
+  --accent-hover: #f6a688;
+  --accent-fg: #221008;
+  --accent-soft: #40291f;
+  --danger: #f58a8a;
+  --danger-fg: #2a0a0a;
+  --danger-soft: #422421;
+  --priority-urgent: #f2885f;
+  --priority-high: #e8b04c;
+  --priority-medium: #b0a58f;
+  --bubble-me: #e9dfc8;
+  --bubble-me-fg: #221c13;
+  --scrim: #0000008c;
+  --paper-shadow: 0 1px 2px #00000040;
+  --paper-shadow-lg: 8px 8px 0 #00000080;
 }
 
 @layer base {
@@ -119,6 +202,18 @@
     color: var(--fg-muted);
     opacity: 1;
   }
+
+  /* Thin, pen-like icon lines; a stroke utility on one icon still wins. */
+  .lucide {
+    stroke-width: var(--stroke);
+  }
+
+  /* Views swapped with the View Transitions API cross-fade at the app's pace. */
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: var(--dur-med);
+    animation-timing-function: var(--ease-settle);
+  }
 }
 
 /* Dates and counts are set in the mono face. */
@@ -131,8 +226,13 @@
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
-  *::after {
+  *::after,
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    transition-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
