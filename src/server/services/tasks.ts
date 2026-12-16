@@ -13,6 +13,7 @@ import {
   type TaskCountsQuery,
   type UpdateTaskInput,
 } from '../../shared/tasks.ts'
+import { registerFold } from '../db/connection.ts'
 import { labels, projects, taskLabels, tasks } from '../db/schema.ts'
 import type { Database, Db } from '../types.ts'
 import { ensureLabels } from './labels.ts'
@@ -190,6 +191,7 @@ const priorityOrder = sql`case ${tasks.priority} when 'urgent' then 0 when 'high
 export function listTasks(db: Database, userId: string, input: ListTasksQuery): Task[] {
   const query = parseInput(listTasksQuerySchema, input)
   const where: (SQL | undefined)[] = [eq(tasks.userId, userId)]
+  if (query.q || query.label !== undefined) registerFold(db.$client)
 
   if (query.projectId !== undefined) {
     where.push(eq(tasks.projectId, requireProject(db, userId, query.projectId).id))

@@ -81,12 +81,23 @@ describe('project and label names', () => {
 })
 
 describe('dates and priorities', () => {
-  it.each(['2026-02-30', 'tomorrow', '2026-1-1', '', '2026-13-01'])(
-    'refuses the date %j',
-    (day) => {
-      expect(dateSchema.safeParse(day).success).toBe(false)
-    },
-  )
+  it.each([
+    '2026-02-30',
+    'tomorrow',
+    '2026-1-1',
+    '',
+    '2026-13-01',
+    '0000-01-01',
+    '1899-12-31',
+    '2101-01-01',
+  ])('refuses the date %j', (day) => {
+    expect(dateSchema.safeParse(day).success).toBe(false)
+  })
+
+  it('accepts the first and last years allowed', () => {
+    expect(dateSchema.safeParse('1900-01-01').success).toBe(true)
+    expect(dateSchema.safeParse('2100-12-31').success).toBe(true)
+  })
 
   it('accepts a real day, a leap day included', () => {
     expect(dateSchema.safeParse('2028-02-29').success).toBe(true)

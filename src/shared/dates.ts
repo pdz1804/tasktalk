@@ -2,6 +2,8 @@
 // All arithmetic below goes through UTC midnight so a daylight-saving change never moves a day.
 
 const DAY_MS = 86_400_000
+const MIN_YEAR = 1900
+const MAX_YEAR = 2100
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
 
 /** The local calendar day of `now` as `YYYY-MM-DD`. */
@@ -9,7 +11,7 @@ export function localDate(now: Date = new Date()): string {
   return format(now.getFullYear(), now.getMonth() + 1, now.getDate())
 }
 
-/** True for a real calendar day in the strict `YYYY-MM-DD` form (`2026-02-30` and `2026-1-1` are not). */
+/** True for a real calendar day of the years 1900 to 2100 in the strict `YYYY-MM-DD` form (`2026-02-30`, `2026-1-1` and `0000-01-01` are not). */
 export function isValidDate(value: string): boolean {
   return parse(value) !== null
 }
@@ -45,6 +47,7 @@ function parse(value: string): { year: number; month: number; day: number } | nu
   const match = DATE_PATTERN.exec(value)
   if (!match) return null
   const year = Number(match[1])
+  if (year < MIN_YEAR || year > MAX_YEAR) return null
   const month = Number(match[2])
   const day = Number(match[3])
   const probe = new Date(Date.UTC(year, month - 1, day))

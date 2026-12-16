@@ -1,3 +1,6 @@
+// Open every database through `openDatabase`. It registers the SQL function `fold` (lower-case for
+// every script) that search and the label view use; `listTasks` registers it again when it is
+// missing, so a connection opened another way still works.
 import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import BetterSqlite3 from 'better-sqlite3'
@@ -18,11 +21,15 @@ export function openDatabase(path: string): Database {
   sqlite.pragma('journal_mode = WAL')
   sqlite.pragma('foreign_keys = ON')
   sqlite.pragma(`busy_timeout = ${BUSY_TIMEOUT_MS}`)
-  // SQLite folds the case of ASCII letters only; this folds every script, for search.
+  registerFold(sqlite)
+  return drizzle(sqlite, { schema })
+}
+
+/** SQLite folds the case of ASCII letters only; `fold` folds every script, for search. */
+export function registerFold(sqlite: BetterSqlite3.Database): void {
   sqlite.function('fold', { deterministic: true }, (text) =>
     typeof text === 'string' ? text.toLowerCase() : text,
   )
-  return drizzle(sqlite, { schema })
 }
 
 /** Closes the connection behind a database from `openDatabase`. */

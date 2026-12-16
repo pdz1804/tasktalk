@@ -10,10 +10,15 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import BetterSqlite3 from 'better-sqlite3'
+import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { afterEach, describe, expect, it } from 'vitest'
 import { BUSY_TIMEOUT_MS, closeDatabase, openDatabase } from '../../../src/server/db/connection.ts'
 import { migrateDatabase } from '../../../src/server/db/migrate.ts'
+import * as schema from '../../../src/server/db/schema.ts'
 import { projects, tasks, users } from '../../../src/server/db/schema.ts'
+import { createTask, listTasks } from '../../../src/server/services/tasks.ts'
+import type { Database } from '../../../src/server/types.ts'
 import { createTestDatabase, createTestUser } from '../../helpers/db.ts'
 
 const folders: string[] = []
@@ -47,6 +52,24 @@ describe('opening the database', () => {
     expect(() =>
       database.insert(projects).values({ userId: 'nobody', name: 'Ghost' }).run(),
     ).toThrow(/FOREIGN KEY/i)
+  })
+})
+
+describe('the fold function', () => {
+  it('lower-cases every script, which SQLite lower() does not', () => {
+    const database = openDatabase(':memory:')
+    const fold = (text: string) =>
+      database.$client.prepare('select fold(?) as folded').pluck().get(text)
+    expect(fold('ĐƯỜNG')).toBe('đường')
+    expect(database.$client.prepare("select lower('ĐƯỜNG')").pluck().get()).toBe('ĐƯỜng')
+  })
+
+  it('is registered by the search when a connection was opened another way', () => {
+    const database = drizzle(new BetterSqlite3(':memory:'), { schema }) as unknown as Database
+    migrateDatabase(database)
+    const user = createTestUser(database)
+    createTask(database, user.id, { title: 'Ăn PHỞ' })
+    expect(listTasks(database, user.id, { today: '2026-12-16', q: 'phở' })).toHaveLength(1)
   })
 })
 
