@@ -20,7 +20,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint . && prettier --check \"{src,tests,e2e,scripts}/**/*.{ts,tsx,css}\" \"*.{ts,js,json}\" .prettierrc.json",
     "format": "prettier --write \"{src,tests,e2e,scripts}/**/*.{ts,tsx,css}\" \"*.{ts,js,json}\" .prettierrc.json",
-    "screenshots": "tsx scripts/screenshots.ts"
+    "screenshots": "tsx scripts/screenshots.ts",
+    "check:bundle": "tsx scripts/check-bundle.ts"
   },
   "dependencies": {
     "@ai-sdk/openai": "4.0.136",

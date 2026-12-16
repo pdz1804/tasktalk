@@ -17,6 +17,7 @@ Run `git config core.hooksPath .githooks` once after cloning to turn on the comm
 | One test | `npx vitest run <file>` |
 | End-to-end tests | `npm run test:e2e` |
 | Build | `npm run build` |
+| First-load budget (after a build) | `npm run check:bundle` |
 | Run the build (web and API on one port) | `npm start` |
 | Format | `npm run format` |
 | New migration after a schema change | `npm run db:generate` |

@@ -6,6 +6,8 @@ import { defineConfig } from 'vite'
 // one Node process serves the built files, so there is no proxy.
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // `scripts/check-bundle.ts` reads the manifest to add up what the first load fetches.
+  build: { manifest: true },
   server: {
     port: 4311,
     strictPort: true,
