@@ -15,12 +15,16 @@ const root = document.documentElement
 // machine.
 vi.setConfig({ testTimeout: 30_000 })
 
+let watch: MutationObserver | undefined
+
 beforeEach(() => {
   stubBrowserApis()
   // jsdom loads no stylesheet, so the token the app reads is set by hand.
   root.style.setProperty('--dur-done', '250ms')
 })
 afterEach(() => {
+  // Here rather than in the test, so that a failing one leaves nothing watching.
+  watch?.disconnect()
   root.style.removeProperty('--dur-done')
   dialogBus.close()
   vi.unstubAllGlobals()
@@ -54,14 +58,15 @@ async function completeAtOnce(view = '/inbox') {
   return { asked, clicked }
 }
 
-const row = () => screen.getByRole('main').querySelector('[data-task="t1"]')
+// A plain look, not a query that throws: it is also used while the page is still loading.
+const row = () => document.querySelector('#main [data-task="t1"]')
 
 describe('completing a task in the open list', () => {
   it('keeps the row on screen while the tick, the strike and the fade are seen', async () => {
     stubMatchMedia()
     // Noted as the page changes: a busy machine can be late to look for a row that stays briefly.
     const seen = { fade: false, strike: false, fullTick: false }
-    const watch = new MutationObserver(() => {
+    watch = new MutationObserver(() => {
       const item = row()
       if (!item?.classList.contains('opacity-40')) return
       const tick = within(item as HTMLElement).getByRole('checkbox', { name: 'Reopen Pay rent' })
@@ -75,7 +80,6 @@ describe('completing a task in the open list', () => {
     const { asked, clicked } = await completeAtOnce()
 
     await waitFor(() => expect(row()).toBeNull())
-    watch.disconnect()
     expect(seen).toEqual({ fade: true, strike: true, fullTick: true })
     expect((asked[1] as number) - clicked).toBeGreaterThanOrEqual(240)
   })
