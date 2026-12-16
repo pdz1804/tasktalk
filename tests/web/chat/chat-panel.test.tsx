@@ -417,20 +417,26 @@ describe('a failed answer', () => {
     vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) {
       return this.querySelector('[role="alert"]') ? 500 : 100
     })
+    let fail = () => {}
+    const held = new Promise<void>((resolve) => (fail = resolve))
     const { user } = setup({
       answers: [
         () =>
-          Response.json(
-            { error: { code: 'RATE_LIMITED', message: 'Too many messages.' } },
-            { status: 429 },
-          ),
+          streamed(async (writer) => {
+            say(writer, 'Looking.')
+            await held
+            writer.write({ type: 'error', errorText: SERVER_ERROR })
+          }),
       ],
     })
     await write(user, 'hello')
+    await within(await screen.findByRole('list', { name: 'Conversation' })).findByText('Looking.')
+    const list = screen.getByRole('region', { name: 'Messages' })
+    expect(list.scrollTop).toBe(100)
+    // Only the status changes now, not the messages.
+    await act(async () => fail())
     await screen.findByRole('alert')
-    await waitFor(() =>
-      expect(screen.getByRole('region', { name: 'Messages' }).scrollTop).toBe(500),
-    )
+    await waitFor(() => expect(list.scrollTop).toBe(500))
   })
 
   it('has a sentence of its own when the server cannot be reached', async () => {
