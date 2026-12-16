@@ -79,4 +79,4 @@ v0.1.0 does what it promises, but its interface is plain: it gives little sense 
 | Version | Date | Change |
 |---|---|---|
 | 1.0 | 2026-12-17 | First version |
-| 1.1 | 2026-12-17 | Story 7 defines first load and the 390,000-byte cap and moves zod off the first load. Story 4 changes the starter suggestions from send on click to fill only. Stories 3, 5 and 6 are made precise. The first-load limit of 430,000 bytes comes from measured builds; the class merging library stays, to avoid a change of behaviour |
+| 1.1 | 2026-12-17 | Story 7 defines first load and its limit and moves zod off the first load. Story 4 changes the starter suggestions from send on click to fill only. Stories 3, 5 and 6 are made precise. The first-load limit of 430,000 bytes comes from measured builds; the class merging library stays, to avoid a change of behaviour |
