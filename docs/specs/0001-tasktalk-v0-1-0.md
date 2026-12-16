@@ -1,10 +1,10 @@
 ---
 id: 0001
 title: TaskTalk v0.1.0
-status: accepted
-version: 1.0
+status: done
+version: 1.1
 created: 2026-12-16
-updated: 2026-12-16
+updated: 2026-12-17
 target_release: v0.1.0
 ---
 

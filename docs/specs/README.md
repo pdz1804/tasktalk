@@ -4,4 +4,4 @@ What we build and for whom: `NNNN-name.md`, with front matter (`id`, `title`, `s
 
 | Spec | Status |
 |---|---|
-| [0001 TaskTalk v0.1.0](0001-tasktalk-v0-1-0.md) | accepted |
+| [0001 TaskTalk v0.1.0](0001-tasktalk-v0-1-0.md) | done |
