@@ -53,8 +53,12 @@ describe('sign-up and sign-in input', () => {
   })
 
   it('does not apply the length rule of a new password when signing in', () => {
-    expect(signInInputSchema.safeParse({ email: 'pat@example.com', password: 'x' }).success).toBe(true)
-    expect(signInInputSchema.safeParse({ email: 'pat@example.com', password: '' }).success).toBe(false)
+    expect(signInInputSchema.safeParse({ email: 'pat@example.com', password: 'x' }).success).toBe(
+      true,
+    )
+    expect(signInInputSchema.safeParse({ email: 'pat@example.com', password: '' }).success).toBe(
+      false,
+    )
   })
 })
 
