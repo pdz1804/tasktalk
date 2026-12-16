@@ -126,7 +126,7 @@ export function TaskRow({ task, today, showProject, leavesWhenDone }: TaskRowPro
             />
             <Select
               aria-label={`Priority of ${task.title}`}
-              className="w-28 border-transparent bg-transparent text-xs hover:border-control"
+              className="w-auto border-transparent bg-transparent text-xs hover:border-control"
               options={priorityOptions}
               value={task.priority}
               onValueChange={(value) => {
