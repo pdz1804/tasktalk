@@ -191,7 +191,7 @@ Error body everywhere: `{ error: { code, message, fields? } }`. Codes: `VALIDATI
 | Same request twice (double click, retry) | Complete and reopen are idempotent; create makes two tasks | A duplicate task, deletable | Delete the extra | Plain duplicate in the list; accepted |
 | Database file missing or folder unwritable | Server refuses to start with a message | Nothing | Create the folder or fix rights; `npm run dev` creates `data` | Start-up error |
 | Migration fails | Server refuses to start | Nothing (a failed migration runs in a transaction) | Restore the file from backup, fix the migration | Start-up error |
-| Two writes at once | The second waits up to 5 seconds (busy timeout), then fails with 500 `INTERNAL` | Nothing | Retry | Busy-timeout error in the log |
+| Two writes at once, also from a second process | A writing transaction takes the lock at its start and waits up to 5 seconds (busy timeout), then fails with 500 `INTERNAL` | Nothing | Retry | Busy-timeout error in the log |
 | Server restarts | Still signed in when `SESSION_SECRET` is set (in development without one, a random secret is made per process and people sign in again); open chat loses its conversation | The chat tab's history, a pending approval | Write again | By design |
 | Cookie is stolen | The thief is signed in until sign-out or 30 days | Account access | Sign out; the session row is deleted | None: sign-ins are not logged; accepted for v0.1.0 |
 | Hostile input (long strings, wrong types, huge body, script in a title) | A validation message, or text shown as plain text | Nothing | None needed | Refusal tests of the schemas, services and routes; how a script-like title renders is not tested |

@@ -86,7 +86,7 @@ Run against the built app on port 4312 (fresh `data/e2e.db`, the scripted mock m
 
 ## Rules for these tests
 
-- Each test makes its own users and data and cleans up; none depends on order. End-to-end tests give every test a new account, except J11, which reads the demo account. They run one at a time: fixtures and the seed command write to the database from their own process, and SQLite refuses a server transaction that another process has written under.
+- Each test makes its own users and data and cleans up; none depends on order. End-to-end tests give every test a new account, except J11, which reads the demo account. They run one at a time: the suite is short, and running it with several workers has not been tried.
 - No sleeping. Wait for a visible condition with a time limit. The mock model streams with no delay. The clock is fixed where a date matters (unit tests pass `today`; end to end uses dates relative to the browser's date).
 - Retries are off in CI; a pass on retry still fails the run, and the flaky test gets an issue.
 - A test that causes an error on purpose prints `expected, a test causes this on purpose` next to it. Any other error line in a log fails the run.
@@ -113,7 +113,7 @@ Run against the built app on port 4312 (fresh `data/e2e.db`, the scripted mock m
 |---|---|---|---|
 | `npm run lint` | 6 s | Commit 10 s | 2026-12-17 |
 | `npm run typecheck` | 4 s | Push 60 s | 2026-12-17 |
-| `npm test` | 23 s, 804 tests and 2 live ones skipped | Push 60 s | 2026-12-17 |
+| `npm test` | 23 s, 813 tests and 2 live ones skipped | Push 60 s | 2026-12-17 |
 | `npm run build` | 2 s | Pull request 5 min | 2026-12-17 |
 | `npm run test:e2e` | 32 s, 17 tests, with its own build | Pull request 5 min | 2026-12-17 |
 
