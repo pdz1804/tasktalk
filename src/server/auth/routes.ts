@@ -8,6 +8,7 @@ import { signInInputSchema, signUpInputSchema } from '../../shared/auth.ts'
 import { AppError, errorBody } from '../../shared/errors.ts'
 import type { User } from '../../shared/user.ts'
 import type { Config } from '../config.ts'
+import { WRITE_TRANSACTION } from '../db/connection.ts'
 import { users } from '../db/schema.ts'
 import { createRateLimiter, type RateLimiter } from '../lib/rate-limit.ts'
 import { createInbox } from '../services/projects.ts'
@@ -162,7 +163,7 @@ export function createAuth(
             .get()
           createInbox(tx, row.id)
           return { user: { id: row.id, email }, token: createSession(tx, row.id, now()) }
-        })
+        }, WRITE_TRANSACTION)
       } catch (error) {
         throw isUniqueViolation(error) ? emailTaken() : error
       }

@@ -5,7 +5,7 @@ import { eq } from 'drizzle-orm'
 import { addDays, localDate } from '../shared/dates.ts'
 import type { Priority } from '../shared/tasks.ts'
 import { DEFAULT_DATABASE_PATH } from './config.ts'
-import { closeDatabase, openDatabase } from './db/connection.ts'
+import { closeDatabase, openDatabase, WRITE_TRANSACTION } from './db/connection.ts'
 import { migrateDatabase } from './db/migrate.ts'
 import { users } from './db/schema.ts'
 import { createInbox, createProject } from './services/projects.ts'
@@ -186,7 +186,7 @@ export async function seedDemoData(
       .get()
     createInbox(tx, row.id)
     return row.id
-  })
+  }, WRITE_TRANSACTION)
 
   try {
     const projectIds = new Map<string, string>()

@@ -13,7 +13,7 @@ import {
   type TaskCountsQuery,
   type UpdateTaskInput,
 } from '../../shared/tasks.ts'
-import { registerFold } from '../db/connection.ts'
+import { registerFold, WRITE_TRANSACTION } from '../db/connection.ts'
 import { labels, projects, taskLabels, tasks } from '../db/schema.ts'
 import type { Database, Db } from '../types.ts'
 import { ensureLabels } from './labels.ts'
@@ -118,7 +118,7 @@ export function createTask(db: Database, userId: string, input: CreateTaskInput)
       .get()
     if (data.labels) replaceLabels(tx, userId, row.id, data.labels)
     return loadTask(tx, userId, row.id)
-  })
+  }, WRITE_TRANSACTION)
 }
 
 export function updateTask(
@@ -143,7 +143,7 @@ export function updateTask(
       .run()
     if (data.labels !== undefined) replaceLabels(tx, userId, taskId, data.labels)
     return loadTask(tx, userId, taskId)
-  })
+  }, WRITE_TRANSACTION)
 }
 
 function setStatus(db: Database, userId: string, taskId: string, done: boolean): Task {
@@ -160,7 +160,7 @@ function setStatus(db: Database, userId: string, taskId: string, done: boolean):
       .where(and(eq(tasks.id, taskId), eq(tasks.userId, userId)))
       .run()
     return loadTask(tx, userId, taskId)
-  })
+  }, WRITE_TRANSACTION)
 }
 
 /** Completes a task; a task that is already done is returned unchanged. */
