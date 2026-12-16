@@ -4,11 +4,12 @@ TaskTalk is "chat with your tasks": an AI chatbot todo-list platform, one npm pa
 
 ## Commands
 
-Run `git config core.hooksPath .githooks` once after cloning to turn on the commit hooks. The app commands below arrive with the scaffold; until `package.json` exists they do not run.
+Run `git config core.hooksPath .githooks` once after cloning to turn on the commit hooks.
 
 | Task | Command |
 |---|---|
-| Set up | `npm install` (Node 24, see `.nvmrc`) |
+| Set up | `npm install` (Node `^22.22.2` or `>=24.15.0`, see `.nvmrc`) |
+| Demo data | `npm run db:seed` |
 | Run both servers | `npm run dev` (API on port 4310, web on port 4311) |
 | Lint | `npm run lint` |
 | Type check | `npm run typecheck` |
@@ -16,6 +17,10 @@ Run `git config core.hooksPath .githooks` once after cloning to turn on the comm
 | One test | `npx vitest run <file>` |
 | End-to-end tests | `npm run test:e2e` |
 | Build | `npm run build` |
+| Run the build (web and API on one port) | `npm start` |
+| Format | `npm run format` |
+| New migration after a schema change | `npm run db:generate` |
+| README screenshots | `npm run screenshots` |
 | Check everything | lint, typecheck, test, test:e2e and build, in that order: what CI runs |
 | Repo standard | `node ~/.pdz/harness/scripts/pdz.mjs repo-check` |
 
@@ -29,6 +34,8 @@ Run `git config core.hooksPath .githooks` once after cloning to turn on the comm
 | Database migrations | `drizzle/` |
 | Unit and integration tests | `tests/` and the test map `docs/architecture/tests.md` |
 | End-to-end tests | `e2e/` |
+| Scripts | `scripts/` |
+| README images and diagrams | `docs/assets/` |
 | Why we chose something | `docs/decisions/` (the table is `docs/decisions/log.md`) |
 | What we build | `docs/specs/` |
 | How and when | `plans/vX.Y.Z/` |
@@ -47,7 +54,8 @@ Run `git config core.hooksPath .githooks` once after cloning to turn on the comm
 - `src/shared/` imports nothing from `src/server/` or `src/web/`; the two apps never import each other, except that `src/web` imports the type `AppType`.
 - The model provider key is read from the environment only (`.env`, never committed). Tests never call a real model: they use the AI SDK mock provider. The one exception is `tests/live`, which runs only when `AI_API_KEY` is set on the owner's computer and is skipped in CI.
 - Never edit an applied file in `drizzle/`: add a new migration.
-- Local ports are fixed: API 4310, web 4311.
+- Local ports are fixed: API 4310, web 4311; end-to-end servers 4312 (scripted model) and 4313 (no model); screenshots 4314.
+- `tests/docs` fails when a link or image path in `README.md` or `docs/architecture/` points at nothing.
 
 ## Hooks
 

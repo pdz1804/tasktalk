@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="dg" width="880" height="384" viewBox="0 0 880 384" role="img">
+<title>System architecture: a React app, one Node process with Hono, a SQLite file and an optional model provider</title>
+<defs><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a8a29e"/></marker><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2dd4bf"/></marker></defs>
+<rect x="0.5" y="0.5" width="879" height="383" rx="12" fill="#1c1917" stroke="#292524"/>
+<rect class="zone" x="16" y="12" width="232" height="344" rx="10" fill="#0c0a09" stroke="#44403c"/>
+<rect class="zone" x="344" y="12" width="352" height="344" rx="10" fill="#0c0a09" stroke="#44403c"/>
+<path d="M296 12V356" stroke="#fbbf24" stroke-width="1.4" stroke-dasharray="3 4" fill="none"/>
+<path class="edge" d="M444 130H512A8 8 0 0 1 528 130H638V166" fill="none" stroke="#a8a29e" stroke-width="1.4" marker-end="url(#m)"/>
+<path class="edge" d="M79 188V164" fill="none" stroke="#a8a29e" stroke-width="1.4" marker-end="url(#m)"/>
+<path class="edge" d="M185 188V164" fill="none" stroke="#a8a29e" stroke-width="1.4" marker-end="url(#m)"/>
+<path class="edge" d="M132 124V100" fill="none" stroke="#a8a29e" stroke-width="1.4" marker-end="url(#m)"/>
+<path class="edge" d="M444 76H466" fill="none" stroke="#a8a29e" stroke-width="1.4" marker-end="url(#m)"/>
+<path class="edge" d="M444 308H466" fill="none" stroke="#a8a29e" stroke-width="1.4" marker-end="url(#m)"/>
+<path class="edge" d="M520 100V158" fill="none" stroke="#a8a29e" stroke-width="1.4" marker-end="url(#m)"/>
+<path class="edge" d="M520 280V222" fill="none" stroke="#a8a29e" stroke-width="1.4" marker-end="url(#m)"/>
+<path class="edge" d="M574 190H596" fill="none" stroke="#a8a29e" stroke-width="1.4" marker-end="url(#m)"/>
+<path class="edge" d="M680 190H736" fill="none" stroke="#a8a29e" stroke-width="1.4" marker-end="url(#m)" marker-start="url(#m)"/>
+<path class="edge" d="M574 308H736" fill="none" stroke="#a8a29e" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#m)" marker-start="url(#m)"/>
+<path class="edge" d="M232 76H360" fill="none" stroke="#a8a29e" stroke-width="1.4" marker-end="url(#m)" marker-start="url(#m)"/>
+<path class="edge" d="M232 308H360" fill="none" stroke="#a8a29e" stroke-width="1.4" marker-end="url(#m)" marker-start="url(#m)"/>
+<text x="132" y="36" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#a8a29e" text-anchor="middle">Browser (React)</text>
+<text x="520" y="36" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#a8a29e" text-anchor="middle">One Node process (Hono)</text>
+<rect class="node" x="32" y="52" width="200" height="48" rx="7" fill="#292524" stroke="#78716c"/>
+<text x="132.0" y="72.2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#f5f5f4" text-anchor="middle">Typed hc client</text>
+<text x="132.0" y="88.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">types from the server app</text>
+<rect class="node" x="32" y="124" width="200" height="40" rx="7" fill="#292524" stroke="#78716c"/>
+<text x="132.0" y="148.2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#f5f5f4" text-anchor="middle">react-query cache</text>
+<rect class="node" x="32" y="188" width="94" height="44" rx="7" fill="#292524" stroke="#78716c"/>
+<text x="79.0" y="214.2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#f5f5f4" text-anchor="middle">Sidebar</text>
+<rect class="node" x="138" y="188" width="94" height="44" rx="7" fill="#292524" stroke="#78716c"/>
+<text x="185.0" y="214.2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#f5f5f4" text-anchor="middle">Task list</text>
+<rect class="node" x="32" y="280" width="200" height="56" rx="7" fill="#12302c" stroke="#2dd4bf"/>
+<text x="132.0" y="304.2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#f5f5f4" text-anchor="middle">Chat panel</text>
+<text x="132.0" y="320.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">useChat, receipts, Delete or Keep</text>
+<rect class="node" x="360" y="52" width="84" height="284" rx="7" fill="#292524" stroke="#78716c"/>
+<text x="402.0" y="182.2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#f5f5f4" text-anchor="middle">Auth</text>
+<text x="402.0" y="198.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">origin check</text>
+<text x="402.0" y="214.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">and session</text>
+<rect class="node" x="466" y="52" width="108" height="48" rx="7" fill="#292524" stroke="#78716c"/>
+<text x="520.0" y="80.2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#f5f5f4" text-anchor="middle">REST routes</text>
+<rect class="node" x="466" y="280" width="108" height="56" rx="7" fill="#12302c" stroke="#2dd4bf"/>
+<text x="520.0" y="304.2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#f5f5f4" text-anchor="middle">Chat route</text>
+<text x="520.0" y="320.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">six typed tools</text>
+<rect class="node" x="466" y="158" width="108" height="64" rx="7" fill="#12302c" stroke="#2dd4bf"/>
+<text x="520.0" y="178.2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#f5f5f4" text-anchor="middle">Services</text>
+<text x="520.0" y="194.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">userId in</text>
+<text x="520.0" y="210.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">every query</text>
+<rect class="node" x="596" y="166" width="84" height="48" rx="7" fill="#292524" stroke="#78716c"/>
+<text x="638.0" y="186.2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#f5f5f4" text-anchor="middle">Drizzle</text>
+<text x="638.0" y="202.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">typed SQL</text>
+<rect class="node" x="736" y="158" width="128" height="64" rx="7" fill="#292524" stroke="#78716c"/>
+<text x="800.0" y="186.2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#f5f5f4" text-anchor="middle">SQLite file</text>
+<text x="800.0" y="202.5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">data/app.db</text>
+<rect class="node" x="736" y="280" width="128" height="56" rx="7" fill="#292524" stroke="#78716c" stroke-dasharray="5 4"/>
+<text x="800.0" y="304.2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#f5f5f4" text-anchor="middle">Model provider</text>
+<text x="800.0" y="320.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="400" fill="#a8a29e" text-anchor="middle">optional, outside</text>
+<rect class="lbl-bg" x="700.5" y="165" width="31" height="18" rx="9" fill="#1c1917" stroke="#44403c"/>
+<text class="el" x="716" y="178" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="500" fill="#a8a29e" text-anchor="middle">SQL</text>
+<rect class="lbl-bg" x="614.0" y="299" width="44" height="18" rx="9" fill="#1c1917" stroke="#44403c"/>
+<text class="el" x="636" y="312" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="500" fill="#a8a29e" text-anchor="middle">HTTPS</text>
+<text x="296" y="373" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="500" fill="#fbbf24" text-anchor="middle">trust line: everything from the browser is checked</text>
+<rect class="lbl-bg" x="277.5" y="67" width="37" height="18" rx="9" fill="#1c1917" stroke="#44403c"/>
+<text class="el" x="296" y="80" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="500" fill="#a8a29e" text-anchor="middle">JSON</text>
+<rect class="lbl-bg" x="252.0" y="299" width="88" height="18" rx="9" fill="#1c1917" stroke="#44403c"/>
+<text class="el" x="296" y="312" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="500" fill="#a8a29e" text-anchor="middle">event stream</text>
+<rect class="lbl-bg" x="551.8" y="121" width="62.4" height="18" rx="9" fill="#1c1917" stroke="#44403c"/>
+<text class="el" x="583" y="134" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="500" fill="#a8a29e" text-anchor="middle">sessions</text>
+</svg>
