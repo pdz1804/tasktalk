@@ -456,6 +456,8 @@ describe('deleting by chat', () => {
     expect(bodies).toHaveLength(2)
     expect(screen.queryByText("Kept 'Pay rent'")).not.toBeInTheDocument()
     await user.tab()
+    expect(screen.getByRole('button', { name: 'Keep' })).toHaveFocus()
+    await user.tab()
     expect(screen.getByRole('button', { name: 'Delete' })).toHaveFocus()
   })
 
@@ -472,6 +474,46 @@ describe('deleting by chat', () => {
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
     expect(within(conversation()).getByText('May already be deleted')).toBeInTheDocument()
     expect(within(conversation()).queryByText('Waiting to delete')).not.toBeInTheDocument()
+  })
+
+  it('offers no replay when the reply to an approved delete never arrived', async () => {
+    const { user, bodies } = setup({
+      answers: [
+        () => streamed(askDelete),
+        () => {
+          throw new TypeError('Failed to fetch')
+        },
+      ],
+    })
+    await write(user, 'delete rent')
+    await user.click(await screen.findByRole('button', { name: 'Delete' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Some changes may already be saved.')
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+    expect(within(conversation()).getByText('May already be deleted')).toBeInTheDocument()
+    expect(bodies).toHaveLength(2)
+  })
+
+  it('does not say a delete may have run when its approval was never sent', async () => {
+    const { user, bodies } = setup({
+      answers: [
+        () =>
+          streamed(async (writer) => {
+            askDelete(writer)
+            await new Promise<never>(() => {})
+          }),
+        () => streamed((writer) => say(writer, 'Fine.')),
+      ],
+    })
+    await write(user, 'delete rent')
+    await user.click(await screen.findByRole('button', { name: 'Delete' }))
+    await user.click(screen.getByRole('button', { name: 'Stop' }))
+    await screen.findByRole('button', { name: 'Send' })
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByText('May already be deleted')).not.toBeInTheDocument()
+    expect(bodies).toHaveLength(1)
+    await write(user, 'next')
+    await within(conversation()).findByText('Fine.')
+    expect(screen.queryByText(/This answer broke off/)).not.toBeInTheDocument()
   })
 
   it('says what an answered delete is waiting for when it could not be sent', async () => {

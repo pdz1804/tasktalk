@@ -89,12 +89,12 @@ const CHANGING_TOOLS = new Set(['createTask', 'updateTask', 'completeTask'])
 
 /**
  * True for a call that may have changed tasks although no result arrived: a create or change that
- * was asked for, or a delete the person approved. A refused request ran nothing, so a delete that
- * was only approved does not count then.
+ * was asked for, or an approved delete whose approval may have reached the server.
  */
-function ranUnseen(part: ToolPart, refused: boolean): boolean {
+function ranUnseen(part: ToolPart, delivered: (approvalId: string) => boolean): boolean {
   if (part.state === 'approval-responded') {
-    return !refused && part.approval.approved && getToolName(part) === 'deleteTask'
+    const { id, approved } = part.approval
+    return approved && getToolName(part) === 'deleteTask' && delivered(id)
   }
   return (
     CHANGING_TOOLS.has(getToolName(part)) &&
@@ -104,12 +104,29 @@ function ranUnseen(part: ToolPart, refused: boolean): boolean {
 
 /**
  * True when the broken answer may have changed something unseen, so asking again could do it
- * twice. `refused` says the server turned the last request down.
+ * twice. `delivered` says whether the server may have acted on an approval.
  */
-export function mayHaveChangedUnseen(messages: UIMessage[], refused: boolean): boolean {
+export function mayHaveChangedUnseen(
+  messages: UIMessage[],
+  delivered: (approvalId: string) => boolean,
+): boolean {
   const last = messages.at(-1)
-  return last !== undefined && toolParts(last).some((part) => ranUnseen(part, refused))
+  return last !== undefined && toolParts(last).some((part) => ranUnseen(part, delivered))
 }
+
+/** The approvals a request body carries to the server. */
+export function approvalsIn(body: string): string[] {
+  const { messages } = JSON.parse(body) as { messages: UIMessage[] }
+  return messages.flatMap((message) =>
+    toolParts(message).flatMap((part) =>
+      part.state === 'approval-responded' ? [part.approval.id] : [],
+    ),
+  )
+}
+
+/** The server turned the request down, so it ran nothing. A lost or failed reply does not say so. */
+export const isRefusal = (error: Error | undefined): boolean =>
+  error instanceof ApiError && error.status >= 400 && error.status < 500
 
 export const BROKEN_ANSWER_NOTE = 'This answer broke off; some changes may already be saved.'
 

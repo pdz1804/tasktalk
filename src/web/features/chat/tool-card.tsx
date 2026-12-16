@@ -96,12 +96,13 @@ export function ToolCard({ part, busy, unsure, deleted, onAnswer }: ToolCardProp
           className={cn(cardStyles, 'flex-col gap-2')}
         >
           <p className="font-medium">{question}</p>
-          <div className="flex gap-2">
-            <Button variant="danger" onClick={() => onAnswer(id, true)}>
-              Delete
-            </Button>
+          {/* Keep comes first for the keyboard, so Tab then Enter never deletes; it is shown last. */}
+          <div className="flex flex-row-reverse justify-end gap-2">
             <Button variant="secondary" onClick={() => onAnswer(id, false)}>
               Keep
+            </Button>
+            <Button variant="danger" onClick={() => onAnswer(id, true)}>
+              Delete
             </Button>
           </div>
         </div>

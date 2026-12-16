@@ -14,10 +14,12 @@ import { invalidateAll } from '../../lib/query.ts'
 import { Composer } from './composer.tsx'
 import {
   announcements,
+  approvalsIn,
   awaitsApproval,
   errorSentence,
   historyForNewMessage,
   historyForRetry,
+  isRefusal,
   mayHaveChangedUnseen,
   receiptOf,
   UNSEEN_CHANGES_TEXT,
@@ -89,10 +91,19 @@ export function ChatPanel() {
     queryKey: ['chat', 'status'],
     queryFn: () => apiFetch<{ configured: boolean }>('/chat/status'),
   })
-  const [transport] = useState(
-    () =>
-      new DefaultChatTransport({ api: '/api/chat', body: () => todayParam(), fetch: chatFetch }),
-  )
+  const [{ transport, sent }] = useState(() => {
+    // The approvals a request has left with: only those can have been acted on.
+    const sent = new Set<string>()
+    const transport = new DefaultChatTransport({
+      api: '/api/chat',
+      body: () => todayParam(),
+      fetch: (input, init) => {
+        for (const id of approvalsIn(init?.body as string)) sent.add(id)
+        return chatFetch(input, init)
+      },
+    })
+    return { transport, sent }
+  })
   const chat = useChat({
     transport,
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
@@ -115,7 +126,7 @@ export function ChatPanel() {
   const pending = !busy && awaitsApproval(messages)
   const blocked = !configured || pending
   const broken = !busy && (stopped || error !== undefined)
-  const unsure = broken && mayHaveChangedUnseen(messages, error instanceof ApiError)
+  const unsure = broken && mayHaveChangedUnseen(messages, (id) => sent.has(id) && !isRefusal(error))
 
   // The question disables the message box, which would drop a keyboard user on the page body. The
   // question as a whole gets the focus: it can arrive mid-typing, and a button would take the next
