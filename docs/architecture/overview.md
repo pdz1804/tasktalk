@@ -149,11 +149,11 @@ All routes are under `/api`. Every route except the first four (health, sign-up,
 | `DELETE /projects/:id` | Delete, tasks move to Inbox | 204 | 404, 403 on the Inbox |
 | `GET /labels` | Own labels with open counts | 200 list | 401 |
 | `DELETE /labels/:id` | Remove from tasks, delete label | 204 | 404 |
-| `GET /tasks` | List: `view` (`inbox`, `today`, `upcoming`, `project`, `label`), `projectId`, `label`, `status` (`open` default, `done`, `all`; one other than `open` overrides the view's open-only rule), `priority`, `q`, `today` (date, required) | 200 list sorted by due date, priority, title | 400, 401 |
+| `GET /tasks` | List: `view` (`inbox`, `today`, `upcoming`, `project`, `label`), `projectId`, `label`, `status` (`open` default, `done`, `all`; one other than `open` overrides the view's open-only rule), `priority`, `q`, `today` (date, required) | 200 list sorted by due date, priority, title | 400, 401, 404 (foreign or unknown `projectId`) |
 | `GET /tasks/counts` | Open counts for the sidebar: `{ inbox, today, upcoming }`, query `today` (date, required) | 200 | 400, 401 |
 | `POST /tasks` | Create | 201 task | 400, 404 project, 409 `LIMIT_REACHED` |
 | `GET /tasks/:id` | One task | 200 | 404 |
-| `PATCH /tasks/:id` | Change fields and labels | 200 task | 400, 404 |
+| `PATCH /tasks/:id` | Change fields and labels | 200 task | 400, 404, 409 `LIMIT_REACHED` |
 | `POST /tasks/:id/complete` | Complete (idempotent) | 200 task | 404 |
 | `POST /tasks/:id/reopen` | Reopen (idempotent) | 200 task | 404 |
 | `DELETE /tasks/:id` | Delete | 204 | 404 |
@@ -198,7 +198,7 @@ What is protected: tasks and account data of each person on a shared instance, a
 | Reading or changing another person's data by id | Every service call has `userId`; foreign rows are `NOT_FOUND`; the model supplies no `userId` | Two-user tests at services, REST and chat |
 | A website posting to the API with the person's cookie | SameSite=Lax cookie, `Origin` must match for every change, JSON-only bodies | Test: foreign and missing `Origin` get 403 |
 | Stolen database file | Passwords as argon2id, session tokens stored as SHA-256 | Test: no raw token in the table |
-| Guessing passwords | Generic sign-in error, 10 failures per email and address per 15 minutes | Rate-limit test |
+| Guessing passwords | Generic sign-in error, 10 failures per (email, address) pair per 15 minutes | Rate-limit test |
 | Script in a title or note | React escapes text; no raw HTML rendering anywhere | End-to-end test with a script-like title |
 | SQL injection | Drizzle parameterises; no string-built SQL | Review rule; test with quote characters |
 | Text in a task that tells the model to act | Tools are limited to the person's data, deletes need a click, 5 steps at most, tool descriptions mark stored text as data | Test: a task titled with an instruction does not delete |

@@ -47,9 +47,10 @@ Each row is a test that checks the refusal, and that nothing was changed (row co
 | Where | Input | Must happen |
 |---|---|---|
 | Sign-up | Invalid email; empty; 254+ characters; password under 8 or over 128 characters; email already used in another letter case | 400 or 409 with the field named; no user, no project, no session |
-| Sign-in | Wrong password; unknown email; 11th failure inside 15 minutes; right password after the limit | Same message for the first two; 429 for the last two; no cookie |
+| Sign-in | Wrong password; unknown email; 11th failure inside 15 minutes for one email and address; right password after the limit; a failing email does not block another email | Same message for the first two; 429 for the third and fourth; no cookie; the other email signs in |
+| Sign-up | 11th attempt from one address inside 15 minutes | 429, no user |
 | Session | Cookie with a changed signature; cookie of a signed-out session; expired session; no cookie | 401 on every protected route; sign-out twice, or with no session, answers 204 |
-| Origin | A change with a foreign `Origin`; a change with none; a form content type | 403 and no change |
+| Origin | A JSON POST with a foreign `Origin`; a JSON POST with no `Origin`; a form content type; an `Origin` host equal to `Host`; one listed in `APP_ORIGINS` | 403 and no change for the first three; accepted for the last two (a missing `Origin` is refused for every change) |
 | Projects | Empty or 61-character name; duplicate name in another letter case; rename or delete the Inbox; 51st project; another user's id | 400, 409, 403, 409 `LIMIT_REACHED`, 404 |
 | Tasks | Empty or 201-character title; notes over 2000; due date `2026-02-30`, `tomorrow`, `2026-1-1`; priority `critical`; 6th label; label of 31 characters; another user's project id or task id; the 10,001st task (rows inserted directly) | 400, 404 or 409 `LIMIT_REACHED`; the task is unchanged |
 | Tasks | Complete a done task; reopen an open task | 200, no change, no error |
