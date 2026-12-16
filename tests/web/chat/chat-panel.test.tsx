@@ -391,7 +391,7 @@ describe('deleting by chat', () => {
     })
     await write(user, 'delete rent')
     expect(await screen.findByRole('group', { name: "Delete 'Pay rent'?" })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Keep' })).toHaveFocus()
+    expect(screen.getByRole('group', { name: "Delete 'Pay rent'?" })).toHaveFocus()
     expect(updates()).toHaveTextContent("Delete 'Pay rent'?")
     expect(await input()).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
@@ -431,6 +431,49 @@ describe('deleting by chat', () => {
     expect(elsewhere).toHaveFocus()
   })
 
+  it('does not let a key meant for the message box answer the question', async () => {
+    let ask = () => {}
+    const held = new Promise<void>((resolve) => (ask = resolve))
+    const { user, bodies } = setup({
+      answers: [
+        () => streamed((writer) => say(writer, 'Hi.')),
+        () =>
+          streamed(async (writer) => {
+            await held
+            askDelete(writer)
+          }),
+      ],
+    })
+    await write(user, 'hello')
+    await write(user, 'delete rent')
+    await screen.findByRole('button', { name: 'Stop' })
+    await user.type(await input(), 'and then')
+    await act(async () => ask())
+    const question = await screen.findByRole('group', { name: "Delete 'Pay rent'?" })
+    await waitFor(() => expect(question).toHaveFocus())
+    await user.keyboard(' ')
+    await user.keyboard('{Enter}')
+    expect(bodies).toHaveLength(2)
+    expect(screen.queryByText("Kept 'Pay rent'")).not.toBeInTheDocument()
+    await user.tab()
+    expect(screen.getByRole('button', { name: 'Delete' })).toHaveFocus()
+  })
+
+  it('offers no replay when an approved delete may have run unseen', async () => {
+    const broken = dropped(() => {})
+    const { user, bodies } = setup({ answers: [() => streamed(askDelete), broken.response] })
+    await write(user, 'delete rent')
+    await user.click(await screen.findByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(bodies).toHaveLength(2))
+    await act(async () => broken.drop())
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Some changes may already be saved. Check your list, then write again.',
+    )
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+    expect(within(conversation()).getByText('May already be deleted')).toBeInTheDocument()
+    expect(within(conversation()).queryByText('Waiting to delete')).not.toBeInTheDocument()
+  })
+
   it('says what an answered delete is waiting for when it could not be sent', async () => {
     const { user } = setup({
       answers: [
@@ -440,6 +483,7 @@ describe('deleting by chat', () => {
             { error: { code: 'RATE_LIMITED', message: 'Too many messages.' } },
             { status: 429 },
           ),
+        () => streamed((writer) => say(writer, 'Fine.')),
       ],
     })
     await write(user, 'delete rent')
@@ -447,6 +491,9 @@ describe('deleting by chat', () => {
     await screen.findByRole('alert')
     expect(within(conversation()).getByText('Waiting to delete')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    await write(user, 'never mind')
+    await within(conversation()).findByText('never mind')
+    expect(within(conversation()).queryByText(/This answer broke off/)).not.toBeInTheDocument()
   })
 
   it('keeps the task on "Keep"', async () => {
@@ -529,7 +576,9 @@ describe('a failed answer', () => {
         input: { title: 'Pay rent' },
       })
     })
-    const { user, bodies, queryClient } = setup({ answers: [broken.response] })
+    const { user, bodies, queryClient } = setup({
+      answers: [broken.response, () => streamed((writer) => say(writer, 'Fine.'))],
+    })
     await write(user, 'add rent')
     await screen.findByText('Working…')
     await act(async () => broken.drop())
@@ -539,6 +588,77 @@ describe('a failed answer', () => {
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
     expect(invalidate).toHaveBeenCalledWith(queryClient)
     expect(bodies).toHaveLength(1)
+    await write(user, 'next')
+    await waitFor(() => expect(bodies).toHaveLength(2))
+    expect(bodies[1]?.messages.map((message) => message.role)).toEqual([
+      'user',
+      'assistant',
+      'user',
+    ])
+  })
+
+  it.each([
+    ['createTask', { title: 'Pay rent' }],
+    ['completeTask', { id: 'task-1' }],
+  ])('says after "Stop" that %s may have run, and keeps a note of it', async (toolName, args) => {
+    const { user, bodies } = setup({
+      answers: [
+        () =>
+          streamed(async (writer) => {
+            writer.write({
+              type: 'tool-input-available',
+              toolCallId: 'call-1',
+              toolName,
+              input: args,
+            })
+            await new Promise<never>(() => {})
+          }),
+        () => streamed((writer) => say(writer, 'Fine.')),
+      ],
+    })
+    await write(user, 'go')
+    await screen.findByText('Working…')
+    await user.click(screen.getByRole('button', { name: 'Stop' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Some changes may already be saved. Check your list, then write again.',
+    )
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+
+    await write(user, 'next')
+    await within(conversation()).findByText('Fine.')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(bodies[1]?.messages.map((message) => message.role)).toEqual([
+      'user',
+      'assistant',
+      'user',
+    ])
+    expect(bodies[1]?.messages[1]?.parts).toContainEqual(
+      expect.objectContaining({
+        type: 'text',
+        text: 'This answer broke off; some changes may already be saved.',
+      }),
+    )
+  })
+
+  it('says after "Stop" that an approved delete may have run', async () => {
+    const { user, bodies } = setup({
+      answers: [
+        () => streamed(askDelete),
+        () => streamed(async () => new Promise<never>(() => {})),
+        () => streamed((writer) => say(writer, 'Fine.')),
+      ],
+    })
+    await write(user, 'delete rent')
+    await user.click(await screen.findByRole('button', { name: 'Delete' }))
+    await user.click(await screen.findByRole('button', { name: 'Stop' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Some changes may already be saved.')
+    expect(within(conversation()).getByText('May already be deleted')).toBeInTheDocument()
+    expect(bodies).toHaveLength(2)
+    await write(user, 'next')
+    await within(conversation()).findByText('Fine.')
+    expect(
+      within(conversation()).getByText('This answer broke off; some changes may already be saved.'),
+    ).toBeInTheDocument()
   })
 
   it('has its own sentence, and a retry, for a connection lost mid-answer', async () => {

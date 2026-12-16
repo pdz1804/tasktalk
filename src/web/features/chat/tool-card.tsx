@@ -72,13 +72,15 @@ interface ToolCardProps {
   part: ToolPart
   /** An answer is being received, so an unfinished call may still finish. */
   busy: boolean
+  /** The answer broke off and may have changed something. */
+  unsure: boolean
   /** Task ids a later receipt reports as deleted. */
   deleted: Set<string>
   onAnswer: (approvalId: string, approved: boolean) => void
 }
 
 /** One tool call of the assistant, as a compact card. */
-export function ToolCard({ part, busy, deleted, onAnswer }: ToolCardProps) {
+export function ToolCard({ part, busy, unsure, deleted, onAnswer }: ToolCardProps) {
   const name = getToolName(part)
 
   switch (part.state) {
@@ -86,13 +88,19 @@ export function ToolCard({ part, busy, deleted, onAnswer }: ToolCardProps) {
       const { id, requestReason } = part.approval
       const question = requestReason ?? 'Delete this task?'
       return (
-        <div role="group" aria-label={question} className={cn(cardStyles, 'flex-col gap-2')}>
+        <div
+          role="group"
+          aria-label={question}
+          tabIndex={-1}
+          data-question
+          className={cn(cardStyles, 'flex-col gap-2')}
+        >
           <p className="font-medium">{question}</p>
           <div className="flex gap-2">
             <Button variant="danger" onClick={() => onAnswer(id, true)}>
               Delete
             </Button>
-            <Button data-keep variant="secondary" onClick={() => onAnswer(id, false)}>
+            <Button variant="secondary" onClick={() => onAnswer(id, false)}>
               Keep
             </Button>
           </div>
@@ -135,6 +143,7 @@ export function ToolCard({ part, busy, deleted, onAnswer }: ToolCardProps) {
       const waiting = !busy && part.state === 'approval-responded'
       let text = busy ? 'Working…' : 'Not finished'
       if (waiting) text = part.approval.approved ? 'Waiting to delete' : 'Keeping'
+      if (waiting && unsure && part.approval.approved) text = 'May already be deleted'
       return (
         <Card icon={Loader} muted>
           {text}

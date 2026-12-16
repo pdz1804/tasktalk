@@ -6,10 +6,12 @@ import { ToolCard } from './tool-card.tsx'
 interface MessageListProps {
   messages: UIMessage[]
   busy: boolean
+  /** The last answer broke off and may have changed something. */
+  unsure: boolean
   onAnswer: (approvalId: string, approved: boolean) => void
 }
 
-export function MessageList({ messages, busy, onAnswer }: MessageListProps) {
+export function MessageList({ messages, busy, unsure, onAnswer }: MessageListProps) {
   const deleted = deletedTaskIds(messages)
   return (
     <ul aria-label="Conversation" className="flex flex-col gap-3">
@@ -43,6 +45,7 @@ export function MessageList({ messages, busy, onAnswer }: MessageListProps) {
                   key={part.toolCallId}
                   part={part}
                   busy={busy}
+                  unsure={unsure}
                   deleted={deleted}
                   onAnswer={onAnswer}
                 />

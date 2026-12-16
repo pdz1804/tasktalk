@@ -85,26 +85,50 @@ function withoutUnfinished(messages: UIMessage[], continued: boolean): UIMessage
   })
 }
 
-/** The history a new message is sent after. */
-export const historyForNewMessage = (messages: UIMessage[]): UIMessage[] =>
-  withoutUnfinished(messages, false)
-
 const CHANGING_TOOLS = new Set(['createTask', 'updateTask', 'completeTask'])
 
 /**
- * True when the broken answer called a tool that changes tasks and no result arrived. The server may
- * have run it, so asking again could do it twice.
+ * True for a call that may have changed tasks although no result arrived: a create or change that
+ * was asked for, or a delete the person approved. A refused request ran nothing, so a delete that
+ * was only approved does not count then.
  */
-export function mayHaveChangedUnseen(messages: UIMessage[]): boolean {
-  const last = messages.at(-1)
+function ranUnseen(part: ToolPart, refused: boolean): boolean {
+  if (part.state === 'approval-responded') {
+    return !refused && part.approval.approved && getToolName(part) === 'deleteTask'
+  }
   return (
-    last !== undefined &&
-    toolParts(last).some(
-      (part) =>
-        CHANGING_TOOLS.has(getToolName(part)) &&
-        (part.state === 'input-streaming' || part.state === 'input-available'),
-    )
+    CHANGING_TOOLS.has(getToolName(part)) &&
+    (part.state === 'input-streaming' || part.state === 'input-available')
   )
+}
+
+/**
+ * True when the broken answer may have changed something unseen, so asking again could do it
+ * twice. `refused` says the server turned the last request down.
+ */
+export function mayHaveChangedUnseen(messages: UIMessage[], refused: boolean): boolean {
+  const last = messages.at(-1)
+  return last !== undefined && toolParts(last).some((part) => ranUnseen(part, refused))
+}
+
+export const BROKEN_ANSWER_NOTE = 'This answer broke off; some changes may already be saved.'
+
+/**
+ * The history a new message is sent after. When `unseen`, the calls that are removed leave a note
+ * in their place, so the person and the model still know that something may have happened.
+ */
+export function historyForNewMessage(messages: UIMessage[], unseen: boolean): UIMessage[] {
+  const last = messages.at(-1)
+  if (!unseen || last === undefined) return withoutUnfinished(messages, false)
+  const noted: UIMessage = {
+    ...last,
+    parts: [
+      ...last.parts,
+      { type: 'step-start' },
+      { type: 'text', text: BROKEN_ANSWER_NOTE, state: 'done' },
+    ],
+  }
+  return withoutUnfinished([...messages.slice(0, -1), noted], false)
 }
 
 /**

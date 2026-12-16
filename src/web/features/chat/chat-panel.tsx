@@ -105,6 +105,8 @@ export function ChatPanel() {
   useReceiptEffects(messages)
   const { ref: listRef, onScroll, follow } = useFollowBottom(messages, chat.status)
   const [draft, setDraft] = useState('')
+  // "Stop" leaves no error behind, so it is remembered until the next request.
+  const [stopped, setStopped] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
   const panel = useRef<HTMLDivElement>(null)
 
@@ -112,20 +114,23 @@ export function ChatPanel() {
   const busy = chat.status === 'submitted' || chat.status === 'streaming'
   const pending = !busy && awaitsApproval(messages)
   const blocked = !configured || pending
-  const unsure = error !== undefined && mayHaveChangedUnseen(messages)
+  const broken = !busy && (stopped || error !== undefined)
+  const unsure = broken && mayHaveChangedUnseen(messages, error instanceof ApiError)
 
-  // The question disables the message box, which would drop a keyboard user on the page body.
-  // Focus somewhere else on the page is left alone.
+  // The question disables the message box, which would drop a keyboard user on the page body. The
+  // question as a whole gets the focus: it can arrive mid-typing, and a button would take the next
+  // Space or Enter as the answer. Focus somewhere else on the page is left alone.
   useEffect(() => {
     if (!pending) return
     const focused = document.activeElement
     if (focused !== document.body && !panel.current?.contains(focused)) return
-    panel.current?.querySelector<HTMLButtonElement>('[data-keep]')?.focus()
+    panel.current?.querySelector<HTMLElement>('[data-question]')?.focus()
   }, [pending])
 
   const send = (text: string) => {
     if (blocked || busy || text.trim() === '') return
-    chat.setMessages(historyForNewMessage(messages))
+    chat.setMessages(historyForNewMessage(messages, unsure))
+    setStopped(false)
     follow()
     setDraft('')
     // The button that was pressed (Send or an example) goes away with the send.
@@ -134,6 +139,7 @@ export function ChatPanel() {
   }
 
   const retry = () => {
+    setStopped(false)
     chat.setMessages(historyForRetry(messages))
     follow()
     input.current?.focus()
@@ -143,11 +149,13 @@ export function ChatPanel() {
   const startOver = () => {
     chat.clearError()
     chat.setMessages([])
+    setStopped(false)
     input.current?.focus()
   }
 
   const stop = () => {
     input.current?.focus()
+    setStopped(true)
     void chat.stop()
   }
 
@@ -155,6 +163,7 @@ export function ChatPanel() {
     // The buttons go away with the answer, so focus moves to the conversation first.
     listRef.current?.focus()
     follow()
+    setStopped(false)
     void chat.addToolApprovalResponse({ id, approved })
   }
 
@@ -199,19 +208,21 @@ export function ChatPanel() {
             ))}
           </div>
         )}
-        {messages.length > 0 && <MessageList messages={messages} busy={busy} onAnswer={answer} />}
+        {messages.length > 0 && (
+          <MessageList messages={messages} busy={busy} unsure={unsure} onAnswer={answer} />
+        )}
         {chat.status === 'submitted' && <p className="animate-pulse text-fg-muted">Thinking…</p>}
-        {error && (
+        {(error !== undefined || unsure) && (
           <div
             role="alert"
             className="flex flex-col items-start gap-2 rounded-lg border border-danger px-3 py-2 [overflow-wrap:anywhere]"
           >
-            <p>{unsure ? UNSEEN_CHANGES_TEXT : errorSentence(error)}</p>
+            <p>{unsure || !error ? UNSEEN_CHANGES_TEXT : errorSentence(error)}</p>
             {error instanceof ApiError && error.code === 'PAYLOAD_TOO_LARGE' ? (
               <Button variant="secondary" onClick={startOver}>
                 Start a new chat
               </Button>
-            ) : unsure ? null : (
+            ) : unsure || !error ? null : (
               <Button variant="secondary" onClick={retry}>
                 Try again
               </Button>
