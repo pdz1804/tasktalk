@@ -4,4 +4,4 @@ How and when we build it: one folder per release, `plans/vX.Y.Z/plan.md`, with t
 
 | Plan | Status |
 |---|---|
-| [v0.1.0](v0.1.0/plan.md) | in-progress: every task merged, the release check is still to run |
+| [v0.1.0](v0.1.0/plan.md) | in-progress: the twelve tasks of the plan merged, the release check is still to run |
