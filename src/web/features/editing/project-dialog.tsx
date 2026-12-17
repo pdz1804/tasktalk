@@ -78,7 +78,7 @@ function NameForm({
           )}
         </Field>
         <FormError message={errors.form} />
-        <div className="flex justify-end gap-2">
+        <div className="mt-1 flex flex-wrap justify-end gap-2">
           <Button onClick={() => closeRequest(request)}>Cancel</Button>
           <Button type="submit" variant="primary">
             {project ? 'Save' : 'Create'}
@@ -150,7 +150,9 @@ function ExistingProject({ request }: { request: ExistingRequest }) {
       <DialogContent title={titles[request.mode]}>
         {project?.isInbox ? (
           <>
-            <p>The Inbox cannot be {request.mode === 'rename' ? 'renamed' : 'deleted'}.</p>
+            <p className="font-display text-lg">
+              The Inbox cannot be {request.mode === 'rename' ? 'renamed' : 'deleted'}.
+            </p>
             <div className="mt-3 flex justify-end">
               <Button onClick={close}>OK</Button>
             </div>

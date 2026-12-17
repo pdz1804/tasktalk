@@ -55,7 +55,8 @@ export function ConfirmDialog({
     <Dialog open onOpenChange={(open) => !open && !pending && onCancel()}>
       <DialogContent
         title={title}
-        className="break-words"
+        // A rule in danger ink marks a question whose answer removes something.
+        className={destructive ? 'border-t-4 border-t-danger break-words' : 'break-words'}
 
         {...(description === undefined ? {} : { description })}
         onCloseAutoFocus={(event) => {
@@ -67,7 +68,7 @@ export function ConfirmDialog({
         }}
       >
         <FormError message={error} />
-        <div className="mt-3 flex justify-end gap-2">
+        <div className="mt-3 flex flex-wrap justify-end gap-2">
           <Button disabled={pending} onClick={onCancel}>
             Cancel
           </Button>

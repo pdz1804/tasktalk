@@ -214,7 +214,7 @@ export function TaskForm({
                   {...control}
                   ref={date}
                   type="date"
-                  className="min-w-0 flex-1"
+                  className="tabular min-w-0 flex-1"
                   defaultValue={initial?.dueDate ?? ''}
                 />
                 <Button
@@ -271,9 +271,9 @@ export function TaskForm({
           onRemove={(name) => setLabels(labels.filter((other) => other !== name))}
         />
         <FormError message={errors.form} />
-        <div className="flex gap-2">
+        <div className="mt-1 flex flex-wrap gap-2">
           {initial && (
-            <Button className="text-danger" onClick={() => setDeleting(true)}>
+            <Button variant="ghost" className="text-danger" onClick={() => setDeleting(true)}>
               Delete
             </Button>
           )}

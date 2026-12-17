@@ -39,7 +39,7 @@ export function LabelField({
                 <li key={name} className="max-w-full min-w-0">
                   <Button
                     aria-label={`Remove label ${name}`}
-                    className="max-w-full"
+                    className="max-w-full bg-accent-soft"
                     onClick={() => {
                       onRemove(name)
                       input.current?.focus()
@@ -77,7 +77,7 @@ export function LabelField({
                 <li key={name} className="max-w-full min-w-0">
                   <Button
                     variant="ghost"
-                    className="max-w-full"
+                    className="max-w-full border border-line"
                     aria-label={`Add label ${name}`}
                     onClick={() => {
                       onAdd(name)

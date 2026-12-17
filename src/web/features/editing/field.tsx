@@ -21,7 +21,7 @@ export function Field({
   const errorId = `${id}-error`
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <label htmlFor={id} className="font-medium">
+      <label htmlFor={id} className="font-display text-[0.95rem] text-fg-muted italic">
         {label}
       </label>
       {children({
