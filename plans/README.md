@@ -5,4 +5,4 @@ How and when we build it: one folder per release, `plans/vX.Y.Z/plan.md`, with t
 | Plan | Status |
 |---|---|
 | [v0.1.0](v0.1.0/plan.md) | done |
-| [v0.2.0](v0.2.0/plan.md) | ready |
+| [v0.2.0](v0.2.0/plan.md) | done |

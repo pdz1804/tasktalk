@@ -1,6 +1,6 @@
 ---
 title: v0.2.0, a redesigned interface
-status: ready
+status: done
 release: v0.2.0
 created: 2026-12-17
 updated: 2026-12-17
