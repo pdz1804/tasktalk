@@ -312,6 +312,7 @@ test('at 360 px every target of the menu, header, list, chat and dialogs is 40 p
   await expect(dialog.getByLabel('Title')).toBeVisible()
   await small(dialog, 'task dialog')
   // Sample on mount as well, since the opening transform can shrink a target for just one frame.
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   const openingTargets = await page.evaluateHandle(() => ({
     sizes: new Promise<{ name: string; width: number; height: number }[]>((resolve) => {
       const observer = new MutationObserver(() => {
@@ -335,6 +336,7 @@ test('at 360 px every target of the menu, header, list, chat and dialogs is 40 p
   await expect(question).toBeVisible()
   const sizes = await openingTargets.evaluate(({ sizes }) => sizes)
   await openingTargets.dispose()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   expect(sizes.length, 'no buttons on mount').toBeGreaterThan(0)
   expect
     .soft(sizes.filter(({ width, height }) => Math.min(width, height) < TOUCH - 0.5))
