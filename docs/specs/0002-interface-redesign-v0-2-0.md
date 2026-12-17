@@ -1,7 +1,7 @@
 ---
 id: 0002
 title: TaskTalk v0.2.0, interface redesign
-status: accepted
+status: done
 version: 1.1
 created: 2026-12-17
 updated: 2026-12-17
