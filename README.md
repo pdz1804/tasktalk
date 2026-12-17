@@ -13,7 +13,7 @@ Chat with your tasks: a to-do list you can click or talk to, built end to end wi
 - **An assistant** that acts through six typed tools and shows a receipt for every change. It asks before it deletes anything.
 - **Private per account.** Every query is limited to the signed-in person, and the model never chooses whose data it touches.
 - **Runs on your computer.** One Node process and one SQLite file. Without a model key everything works except the chat, which says so.
-- Light and dark, keyboard friendly, and laid out for desktop, tablet and phone.
+- Light and dark, keyboard friendly, and laid out for desktop, tablet and phone. The look, "Ink and Paper", is described in the [design system](docs/design/system.md).
 
 ## Quick start
 
@@ -77,17 +77,17 @@ What each test proves is in the [test map](docs/architecture/tests.md).
 
 ## Screenshots
 
-Made by `npm run screenshots` from the running app, with made-up data. The assistant's replies come from the scripted test model, which plays fixed steps and does not read the words, so no key is needed; the tools and the database behind them are the real ones.
+Made by `npm run screenshots` from the running app at 1280, 768 and 360 px, in light and dark (the page shows the set that matches your theme), with made-up data. The assistant's replies come from the scripted test model, which plays fixed steps and does not read the words, so no key is needed and no real model was run; the tools and the database behind them are the real ones. With a model configured, an empty chat also offers starter suggestions: choosing one fills the message box, and you send it yourself.
 
 | Phone: tasks | Phone: chat |
 |---|---|
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/phone-tasks-dark.png"><img alt="The Inbox on a phone with a bottom bar" src="docs/assets/screenshots/phone-tasks-light.png" width="300"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/phone-chat-dark.png"><img alt="The chat on a phone with receipts and the Delete or Keep question" src="docs/assets/screenshots/phone-chat-light.png" width="300"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/phone-tasks-dark.png"><img alt="The Inbox on a phone, grouped by due date, with a bottom bar for Tasks and Chat" src="docs/assets/screenshots/phone-tasks-light.png" width="300"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/phone-chat-dark.png"><img alt="The chat on a phone with receipts and the Delete or Keep question" src="docs/assets/screenshots/phone-chat-light.png" width="300"></picture> |
 
-Tablet: the chat slides over the list.
+Tablet: the chat slides over the sidebar and the list.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/tablet-dark.png">
-  <img alt="The assistant open as a panel over the task list on a tablet" src="docs/assets/screenshots/tablet-light.png" width="640">
+  <img alt="The assistant open as a panel over the dimmed sidebar and task list on a tablet" src="docs/assets/screenshots/tablet-light.png" width="640">
 </picture>
 
 ## Architecture

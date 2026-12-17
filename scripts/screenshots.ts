@@ -19,8 +19,8 @@ const OUT_DIR = 'docs/assets/screenshots'
 
 const sizes = {
   desktop: { width: 1280, height: 800 },
-  tablet: { width: 900, height: 760 },
-  phone: { width: 390, height: 780 },
+  tablet: { width: 768, height: 1024 },
+  phone: { width: 360, height: 780 },
 }
 
 type Theme = 'light' | 'dark'
@@ -166,6 +166,11 @@ async function capture(browser: Browser, theme: Theme): Promise<void> {
       .getByRole('navigation', { name: 'Panels' })
       .getByRole('button', { name: 'Chat', exact: true })
       .click()
+    // The narrower window wraps the conversation onto more lines, so scroll to its end again, as
+    // a person would, to show the whole question.
+    await page.getByRole('region', { name: 'Messages' }).evaluate((list) => {
+      list.scrollTop = list.scrollHeight
+    })
     await shot(page, 'phone-chat', theme)
     await context.close()
   } finally {
