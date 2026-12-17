@@ -125,6 +125,38 @@ describe('two ticks close together', () => {
   })
 })
 
+describe('a completion the server never answers', () => {
+  it('holds the other rows and the lists back only for a while', async () => {
+    stubMatchMedia()
+    let secondDone = false
+    const fetch = server(() => [], {
+      'GET /api/tasks': () =>
+        Response.json([
+          makeTask(),
+          ...(secondDone ? [] : [makeTask({ id: 't2', title: 'Water plants' })]),
+        ]),
+      'POST /api/tasks/t1/complete': deferred().handler,
+      'POST /api/tasks/t2/complete': () => {
+        secondDone = true
+        return Response.json(makeTask({ id: 't2', status: 'done' }))
+      },
+    })
+    await renderTasks(fetch)
+    const first = await main().findByRole(
+      'checkbox',
+      { name: 'Complete Pay rent' },
+      { timeout: 10_000 },
+    )
+    const user = userEvent.setup()
+    await user.click(first)
+    await user.click(main().getByRole('checkbox', { name: 'Complete Water plants' }))
+
+    await waitFor(() => expect(document.querySelector('#main [data-task="t2"]')).toBeNull(), {
+      timeout: 5_000,
+    })
+  })
+})
+
 describe('unticking straight away where the row stays', () => {
   it('sends the reopen as well as the completion', async () => {
     stubMatchMedia()
