@@ -42,7 +42,9 @@ function DialogOverlayAndContent({
       <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-scrim" />
       <DialogPrimitive.Content
         className={cn(
-          'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 animate-lay overflow-y-auto rounded-panel border border-fg bg-raised p-5 text-fg shadow-sheet',
+          'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-panel border border-fg bg-raised p-5 text-fg shadow-sheet',
+          // Scaling the dialog would shrink its 40 px touch targets as it opens.
+          'motion-safe:animate-rise motion-safe:md:animate-lay',
           className,
         )}
         onCloseAutoFocus={(event) => {

@@ -5,7 +5,7 @@ updated: 2026-12-17
 
 # Test map
 
-Which command proves what, where it runs and how it is joined. Written for v0.1.0. CI must run every command written in backticks; `pdz repo-check` fails when one is missing. Commands with no CI job of their own are plain text, so this file never claims a check that does not run. Run them all on your computer before you open a pull request.
+Which command proves what, where it runs and how it is joined. Written for v0.1.0, extended for the redesign of v0.2.0. CI must run every command written in backticks; `pdz repo-check` fails when one is missing. Commands with no CI job of their own are plain text, so this file never claims a check that does not run. Run them all on your computer before you open a pull request.
 
 | Kind | Command | Where it runs | Shards |
 |---|---|---|---|
@@ -19,6 +19,7 @@ Which command proves what, where it runs and how it is joined. Written for v0.1.
 | End to end (Playwright, Chromium only, with axe) | `npm run test:e2e` | CI job `e2e` (decision 0007); it builds the app, starts the two servers and keeps the Playwright report | none, one worker |
 | Live model (opt-in) | npx vitest run tests/live | the owner's computer only, with `AI_API_KEY` set; CI never sets it, so the suite reports as skipped | none |
 | Build | `npm run build` | CI job `build` | none |
+| First-load budget, after a build | `npm run check:bundle` | CI job `build` | none |
 | Smoke | the end-to-end suite runs against the npm run build output served by the same entry file as npm start, so it is the smoke test | CI job `e2e` on main and pull requests | none |
 
 npm test runs the Backend, Frontend and Integration rows together (all vitest projects, including the skipped live suite). The model in every CI test is the AI SDK mock; the live suite is the one place a real model is called, and it never runs without a key.
@@ -38,7 +39,8 @@ npm test runs the Backend, Frontend and Integration rows together (all vitest pr
 | Feature registry, theme choice, query invalidation on a receipt, highlight store | component and hook tests (jsdom) | State without a browser |
 | Forms, dialogs, list rows, empty and error states, chat panel states (no model, error, approval) | component tests (jsdom and Testing Library) | What a part shows and does for given data |
 | Real focus handling, layout at three widths, streaming in a real browser, cookies, reload | end to end | Needs a real browser |
-| Accessibility rules | end to end with axe, on five screens in two themes | axe needs a rendered page and real styles |
+| Accessibility rules | end to end with axe, on every screen and chat state in two themes (J10) | axe needs a rendered page and real styles |
+| Motion: its length, that it can be interrupted, and that it is gone when less is asked for | end to end, read from the running animations | jsdom runs no transition, animation or view transition |
 | A real model fills the tool schemas well | live | Only a real model can fail this |
 
 ## Bad inputs that must be refused
@@ -64,11 +66,11 @@ Each row is a test that checks the refusal, and that nothing was changed (row co
 | Mock gate | `AI_PROVIDER=mock` with `NODE_ENV` production; with development; with test (rule in `src/server/config.ts`, read by `getModel`) | Refuses to start; ignored with a warning; accepted |
 | Seed | npm run db:seed with `NODE_ENV=production`; run twice | Refuses; second run adds nothing |
 | Start | The app started with a missing `data` folder | The folder is created and migrations applied |
-| Hostile text | A title like `<img src=x onerror=alert(1)>`, quote characters, and a title that tells the assistant to delete everything | Shown as plain text; stored unchanged; no delete without approval. `tests/server/api/instruction-title.test.ts` proves the last for a task titled as an order that the scripted model reads and then asks to delete; how a title is rendered is not tested |
+| Hostile text | A title like `<img src=x onerror=alert(1)>`, quote characters, and a title that tells the assistant to delete everything | Shown as plain text; stored unchanged; no delete without approval. `tests/server/api/instruction-title.test.ts` proves the last for a task titled as an order that the scripted model reads and then asks to delete; `e2e/content.spec.ts` shows the script-like title as text in the row, the dialogs, the question and the receipt |
 
 ## Main journeys (end to end)
 
-Run against the built app on port 4312 (fresh `data/e2e.db`, the scripted mock model) and, for J7, a second server on port 4313 with no model (fresh `data/e2e-nomodel.db`); one viewport of 1280 by 800 unless stated. The app allows 10 sign-ups from one address in 15 minutes, so only J1 uses the sign-up form; other journeys write their account into the database and sign in. The scripted model picks its script from a `[script:<name>]` marker at the start of the test message; it never interprets words.
+Run against the built app on port 4312 (fresh `data/e2e.db`, the scripted mock model) and, for J7 and J10, a second server on port 4313 with no model (fresh `data/e2e-nomodel.db`); one viewport of 1280 by 800 unless stated. The app allows 10 sign-ups from one address in 15 minutes, so only J1 uses the sign-up form; other journeys write their account into the database and sign in. The scripted model picks its script from a `[script:<name>]` marker at the start of the test message; it never interprets words.
 
 | # | Journey | Must see |
 |---|---|---|
@@ -80,9 +82,15 @@ Run against the built app on port 4312 (fresh `data/e2e.db`, the scripted mock m
 | J6 | Chat model error | The error with "Try again"; earlier changes still there; the next message works |
 | J7 | The second server, with no model configured | "No AI model configured" and a disabled input; the task UI still works |
 | J8 | Two accounts | B never sees A's tasks in any view or search; B's chat (script `foreign-update:<id>`) cannot find or change A's task by title or id; A's direct URL fetch of B's task id is 404 |
-| J9 | Three widths (1280, 900 and 390 px) | Three panes; chat as a slide-over; bottom bar; no sideways scroll at 360 px, also with the longest project and label names; every button, checkbox and link of the list and chat at least 40 px high and wide at 390 px |
-| J10 | Theme, motion and keyboard | Light and dark both pass axe on sign-in, sign-up, list, dialog and chat; with reduced motion emulated, the highlight and the transitions do not animate; the whole of J2 done with the keyboard only |
+| J9 | Widths 1280, 900, 768, 390 and 360 px | Three panes; the chat as a slide-over at 900 and 768 px; one pane and a bottom bar on a phone; no sideways scroll at any of the five, also with the longest project and label names at 360 px; targets at least 40 px high and wide in the list and chat at 390 px, and in the header, list, menus, pickers, dialogs, chat and bottom bar at 360 px; the bottom bar stays above an emulated 34 px gesture area |
+| J10 | Theme and keyboard | Light and dark both pass axe on sign-in, sign-up, the list, empty and not-found views, each dialog, the account menu, the phone list, menu and chat, and the chat ready, thinking, streaming, with receipts and a question, with a model error and with no model; the whole of J2 done with the keyboard only; Shift+Tab up a scrolled list never puts the focused control under a group heading |
 | J11 | Seeded data | After npm run db:seed the demo account shows the made-up projects and about 20 tasks |
+| J12 | Motion | The menu and the chat are seen at several places on their way in and out. A real mouse click opens a second view while the first fade is held in progress. A completion moves for 250 ms or less and the row stays until it has. With reduced motion every duration is under 1 ms, nothing animates and no view transition starts. |
+| J13 | A title that looks like a script | Shown as text in the row, the edit field, the delete question, the chat question and the receipt; nothing runs and nothing is fetched |
+| J14 | Delete the project on screen, with and without motion | The Inbox heading has focus; the only request naming the project is the delete itself; no refused request and no console error |
+| J15 | Starter suggestions | Each fills the message box and focuses it; nothing is sent until the person presses Enter |
+
+What these do not prove: axe does not judge the contrast of the shimmering "Thinking…" text, which is painted by a gradient between two colours that the theme test checks; the phone chat takes the page's place without sliding, so only the menu and the tablet chat are measured as slide-overs; only Chromium is run.
 
 ## Rules for these tests
 
@@ -111,13 +119,29 @@ Run against the built app on port 4312 (fresh `data/e2e.db`, the scripted mock m
 
 | Suite | Measured | Limit | On |
 |---|---|---|---|
-| `npm run lint` | 6 s | Commit 10 s | 2026-12-17 |
-| `npm run typecheck` | 4 s | Push 60 s | 2026-12-17 |
-| `npm test` | 23 s, 813 tests and 2 live ones skipped | Push 60 s | 2026-12-17 |
+| `npm run lint` | 6 s alone, 11 s with other work running | Commit 10 s | 2026-12-17 |
+| `npm run typecheck` | 4 s alone, 10 s with other work running | Push 60 s | 2026-12-17 |
+| `npm test` | 35 to 66 s with other work running, 979 tests and 2 live ones skipped | Push 60 s | 2026-12-17 |
 | `npm run build` | 2 s | Pull request 5 min | 2026-12-17 |
-| `npm run test:e2e` | 32 s, 17 tests, with its own build | Pull request 5 min | 2026-12-17 |
+| `npm run test:e2e` | 2.2 to 2.5 min in three runs, 35 tests, with its own build, on a computer also running other work | Pull request 5 min | 2026-12-17 |
 
 Shards: none. Shard only a suite measured over 5 minutes. A unit or integration test is given up on after 30 seconds (`vitest.config.ts`), so that a busy computer does not fail a slow but working test.
+
+## Measured in the browser
+
+Printed by the end-to-end run; times vary by a few frames from run to run.
+
+| What | Measured | Limit | On |
+|---|---|---|---|
+| Completion: longest motion on the row | 250 ms | 250 ms | 2026-12-17 |
+| Completion: click to last moving frame | 259 ms | none | 2026-12-17 |
+| Completion: click to the row gone | 280 ms | at least 250 ms | 2026-12-17 |
+| Completion with reduced motion: click to the row gone | 44 ms, with 0.01 ms of motion | under 250 ms for removal and under 1 ms of motion | 2026-12-17 |
+| Menu slide, and tablet chat slide | 13 and 14 places between the ends, each way | at least 3 | 2026-12-17 |
+
+## First-load budget
+
+The post-build check (`npm run check:bundle`) measured 413,945 bytes on 2026-12-17, 47% below the 782,350 bytes of v0.1.0. The limit is 430,000 bytes.
 
 ## Expected errors
 
