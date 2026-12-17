@@ -5,6 +5,7 @@ import {
   isToolUIPart,
   lastAssistantMessageIsCompleteWithApprovalResponses,
 } from 'ai'
+import { CircleAlert, Unplug } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { ErrorState } from '../../components/empty-state.tsx'
 import { Button } from '../../components/ui/button.tsx'
@@ -144,9 +145,15 @@ export function ChatPanel() {
     setStopped(false)
     follow()
     setDraft('')
-    // The button that was pressed (Send or an example) goes away with the send.
+    // The Send button can turn into Stop under the person's focus.
     input.current?.focus()
     void chat.sendMessage({ text: text.trim() })
+  }
+
+  // A suggestion is only a draft: the person reads it, changes it and sends it themselves.
+  const suggest = (text: string) => {
+    setDraft(text)
+    input.current?.focus()
   }
 
   const retry = () => {
@@ -180,8 +187,8 @@ export function ChatPanel() {
 
   return (
     <div ref={panel} className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-14 shrink-0 items-center border-b border-line px-4 md:max-lg:sr-only">
-        <h2 className="text-base font-semibold">Assistant</h2>
+      <div className="flex h-14 shrink-0 items-center border-b border-fg px-4 md:max-lg:sr-only">
+        <h2 className="font-display text-xl font-medium italic">Assistant</h2>
       </div>
 
       <div
@@ -200,19 +207,23 @@ export function ChatPanel() {
           />
         )}
         {status.data && !status.data.configured && (
-          <p className="rounded-lg border border-line bg-raised px-3 py-2">{NO_MODEL_TEXT}</p>
+          <div className="flex items-start gap-2.5 rounded-control border border-line bg-raised px-3 py-2">
+            <Unplug className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />
+            <p className="min-w-0 [overflow-wrap:anywhere]">{NO_MODEL_TEXT}</p>
+          </div>
         )}
         {configured && messages.length === 0 && (
           <div className="flex flex-col gap-2 py-4">
-            <p className="font-medium">Ask about your tasks</p>
+            <p className="font-display text-xl font-medium">Ask about your tasks</p>
             <p className="text-fg-muted">
-              Add, change and finish tasks by writing what you want. For example:
+              Add, change and finish tasks by writing what you want. A suggestion fills the box; you
+              send it.
             </p>
             {EXAMPLE_PROMPTS.map((prompt) => (
               <Button
                 key={prompt}
                 className="h-auto min-h-10 justify-start py-2 text-left whitespace-normal md:h-auto"
-                onClick={() => send(prompt)}
+                onClick={() => suggest(prompt)}
               >
                 {prompt}
               </Button>
@@ -220,15 +231,25 @@ export function ChatPanel() {
           </div>
         )}
         {messages.length > 0 && (
-          <MessageList messages={messages} busy={busy} unsure={unsure} onAnswer={answer} />
+          <MessageList
+            messages={messages}
+            busy={busy}
+            waiting={chat.status === 'submitted'}
+            unsure={unsure}
+            onAnswer={answer}
+          />
         )}
-        {chat.status === 'submitted' && <p className="animate-pulse text-fg-muted">Thinking…</p>}
         {(error !== undefined || unsure) && (
           <div
             role="alert"
-            className="flex flex-col items-start gap-2 rounded-lg border border-danger px-3 py-2 [overflow-wrap:anywhere]"
+            className="flex flex-col items-start gap-2 rounded-control border border-danger bg-raised px-3 py-2 [overflow-wrap:anywhere]"
           >
-            <p>{unsure || !error ? UNSEEN_CHANGES_TEXT : errorSentence(error)}</p>
+            <div className="flex items-start gap-2.5">
+              <CircleAlert className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
+              <p className="min-w-0">
+                {unsure || !error ? UNSEEN_CHANGES_TEXT : errorSentence(error)}
+              </p>
+            </div>
             {error instanceof ApiError && error.code === 'PAYLOAD_TOO_LARGE' ? (
               <Button variant="secondary" onClick={startOver}>
                 Start a new chat
