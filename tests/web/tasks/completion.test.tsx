@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { dialogBus } from '../../../src/web/lib/dialog-bus.ts'
@@ -111,9 +111,12 @@ describe('two ticks close together', () => {
       { name: 'Complete Pay rent' },
       { timeout: 10_000 },
     )
-    const user = userEvent.setup()
-    await user.click(first)
-    await user.click(main().getByRole('checkbox', { name: 'Complete Water plants' }))
+    const secondBox = main().getByRole('checkbox', { name: 'Complete Water plants' })
+    // Dispatch both clicks before the first completion can refresh the list on a busy machine.
+    act(() => {
+      fireEvent.click(first)
+      fireEvent.click(secondBox)
+    })
 
     // Well past the motion of both: only the unanswered request can hold the list back now.
     await new Promise((resolve) => setTimeout(resolve, 600))
