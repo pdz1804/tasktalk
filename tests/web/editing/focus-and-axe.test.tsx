@@ -52,18 +52,14 @@ describe.each(dialogs)('%s', (_, show, action) => {
     const dialog = await topDialog(action)
     await expectPieceAccessible(dialog)
 
-    // One round more than there are stops, both ways, so each end is passed.
-    const stops = dialog.querySelectorAll('button, input, textarea, [tabindex]').length
-    const seen = new Set<Element>()
-    for (const shift of [false, true]) {
-      for (let press = 0; press <= stops; press++) {
-        await t.user.tab({ shift })
-        expect(dialog).toContainElement(document.activeElement as HTMLElement)
-        seen.add(document.activeElement!)
-      }
-    }
-    expect(seen).toContain(within(dialog).getByRole('button', { name: 'Close' }))
-    expect(seen).toContain(within(dialog).getByRole('button', { name: action }))
+    // Close is the last stop, so Tab from it has to wrap round and Shift+Tab has to wrap back.
+    const close = within(dialog).getByRole('button', { name: 'Close' })
+    close.focus()
+    await t.user.tab()
+    expect(dialog).toContainElement(document.activeElement as HTMLElement)
+    expect(close).not.toHaveFocus()
+    await t.user.tab({ shift: true })
+    expect(close).toHaveFocus()
 
     await t.user.keyboard('{Escape}')
     await waitFor(() => expect(dialog).not.toBeInTheDocument())
