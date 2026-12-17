@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { dialogBus } from '../../../src/web/lib/dialog-bus.ts'
@@ -10,6 +10,9 @@ import { deferred, renderTasks, server } from './helpers.tsx'
 
 const main = () => within(screen.getByRole('main'))
 const root = document.documentElement
+
+// An answered request must release the list before the two-second fallback for unanswered requests.
+const answeredTimeout = { timeout: 1_000 }
 
 // The first test of the file waits for the screens to be loaded, which takes seconds on a busy
 // machine.
@@ -79,7 +82,7 @@ describe('completing a task in the open list', () => {
     watch.observe(document.body, { subtree: true, childList: true, attributes: true })
     const { asked, clicked } = await completeAtOnce()
 
-    await waitFor(() => expect(row()).toBeNull())
+    await waitFor(() => expect(row()).toBeNull(), answeredTimeout)
     expect(seen).toEqual({ fade: true, strike: true, fullTick: true })
     expect((asked[1] as number) - clicked).toBeGreaterThanOrEqual(240)
   })
@@ -111,9 +114,12 @@ describe('two ticks close together', () => {
       { name: 'Complete Pay rent' },
       { timeout: 10_000 },
     )
-    const user = userEvent.setup()
-    await user.click(first)
-    await user.click(main().getByRole('checkbox', { name: 'Complete Water plants' }))
+    const secondBox = main().getByRole('checkbox', { name: 'Complete Water plants' })
+    // Dispatch both clicks before the first completion can refresh the list on a busy machine.
+    act(() => {
+      fireEvent.click(first)
+      fireEvent.click(secondBox)
+    })
 
     // Well past the motion of both: only the unanswered request can hold the list back now.
     await new Promise((resolve) => setTimeout(resolve, 600))
@@ -121,7 +127,7 @@ describe('two ticks close together', () => {
     expect(listed).toBe(1)
 
     second.resolve(Response.json(makeTask({ id: 't2', status: 'done' })))
-    await waitFor(() => expect(row()).toBeNull())
+    await waitFor(() => expect(row()).toBeNull(), answeredTimeout)
   })
 })
 
@@ -194,7 +200,7 @@ describe('completing a task under reduced motion', () => {
     const timers = vi.spyOn(globalThis, 'setTimeout')
     await completeAtOnce()
 
-    await waitFor(() => expect(row()).toBeNull())
+    await waitFor(() => expect(row()).toBeNull(), answeredTimeout)
     const held = timers.mock.calls.filter(([, ms]) => ms !== undefined && ms > 200 && ms <= 250)
     expect(held).toEqual([])
     timers.mockRestore()

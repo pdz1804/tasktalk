@@ -29,8 +29,7 @@ export function server(tasks: () => Task[], extra: Handlers = {}) {
 /** Renders the app and waits until the person is known and the page is there. */
 export async function renderTasks(fetch: typeof globalThis.fetch, path = '/inbox') {
   const app = renderApp({ features: { './features/tasks/index.ts': tasksFeature }, fetch, path })
-  // The screens are loaded when first needed, which can take more than a second on a busy machine.
-  await screen.findByRole('main', undefined, { timeout: 4_000 })
+  await screen.findByRole('main')
   return app
 }
 
