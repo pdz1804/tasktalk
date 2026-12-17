@@ -171,10 +171,10 @@ Error body everywhere: `{ error: { code, message, fields? } }`. Codes: `VALIDATI
 
 | Area | Design |
 |---|---|
-| Look | Calm, focused workspace, decision log row of 2026-12-16: warm stone neutrals (stone-50 and stone-900 backgrounds, stone-200 and stone-800 hairlines), one accent of ink-teal (#0F766E light, #2DD4BF dark) used only for focus, selection and the primary button. Priority is a small muted dot (urgent rust, high amber, medium slate, low none), never a coloured row. Geist Variable for text, Geist Mono for dates and counts, 14 and 16 px base. Visible focus rings, AA contrast, reduced motion respected |
-| Layout | From 1024 px: 240 px sidebar (Inbox, Today, Upcoming, projects, labels), a centre list grouped by due date with inline edit, a fixed 380 px chat panel. 768 to 1023 px: the chat slides over. Under 768 px: one pane, bottom bar for Tasks and Chat, menu for the sidebar |
+| Look | "Ink and Paper" ([decision 0008](../decisions/0008-visual-direction.md)): warm paper neutrals and one vermilion ink (#9D3418 light, #EE8F6C dark), hairline rules, radii of 3 and 4 px. Priority is a small dot beside its name, never a coloured row. Geist for text, Geist Mono for dates and counts, Newsreader for titles, group headers, labels and assistant replies; 14 px base, 16 px on a phone. Visible focus rings, reduced motion respected. Tokens, motion and components are listed in the [design system](../design/system.md) |
+| Layout | From 1024 px: 240 px sidebar (Inbox, Today, Upcoming, projects, labels), a centre list grouped by due date with inline edit, a fixed 380 px chat panel. 768 to 1023 px: the chat slides over. Under 768 px: one pane, bottom bar for Tasks and Chat, menu for the sidebar. Views cross-fade where the browser can |
 | Data | react-query for server data with keys `tasks`, `projects`, `labels`; the `hc` client types every call from `AppType`; the browser sends its local date as `today` with `GET /tasks`, `GET /tasks/counts` and the chat body |
-| Chat | `useChat` against `/api/chat`; each tool part renders as a compact card; delete approval renders inline buttons and disables the input until answered; with no model the input is disabled and a note says why; errors show above the input |
+| Chat | `useChat` against `/api/chat`; messages are bubbles, the assistant has an avatar, a "Thinking" shimmer shows before an answer's first word and a caret while it streams; each tool part renders as a card with its own icon; delete approval renders inline buttons and disables the input until answered; starter suggestions fill the message box and never send; with no model the input is disabled and a note says why; errors show in the conversation, above the input |
 
 ## Failure modes
 
