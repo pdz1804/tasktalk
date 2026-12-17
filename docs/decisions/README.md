@@ -14,3 +14,4 @@ Every other choice that shaped the work, including those made for the owner, is 
 | [0006 Scripted mock model only under test](0006-mock-model-gate.md) | accepted |
 | [0007 App jobs in ci.yml and the e2e job](0007-ci-shape-and-end-to-end-job.md) | accepted |
 | [0008 Ink and Paper as the visual direction of v0.2.0](0008-visual-direction.md) | accepted |
+| [0009 Flow data and account contracts](0009-flow-data-and-account-contracts.md) | accepted |
