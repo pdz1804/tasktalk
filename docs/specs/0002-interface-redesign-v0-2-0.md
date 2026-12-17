@@ -2,7 +2,7 @@
 id: 0002
 title: TaskTalk v0.2.0, interface redesign
 status: done
-version: 1.1
+version: 1.2
 created: 2026-12-17
 updated: 2026-12-17
 target_release: v0.2.0
@@ -80,3 +80,4 @@ v0.1.0 does what it promises, but its interface is plain: it gives little sense 
 |---|---|---|
 | 1.0 | 2026-12-17 | First version |
 | 1.1 | 2026-12-17 | Story 7 defines first load and its limit and moves zod off the first load. Story 4 changes the starter suggestions from send on click to fill only. Stories 3, 5 and 6 are made precise. The first-load limit of 430,000 bytes comes from measured builds; the class merging library stays, to avoid a change of behaviour |
+| 1.2 | 2026-12-17 | Status from accepted to done after the release check; no change to the content |
