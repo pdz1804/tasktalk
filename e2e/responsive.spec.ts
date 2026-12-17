@@ -8,7 +8,11 @@ const TOUCH = 40
 /** Buttons, links and pickers that are smaller than a finger needs. */
 async function smallTargets(area: Locator): Promise<string[]> {
   const found: string[] = []
-  const targets = area.locator('button, a[href], [role="combobox"]').filter({ visible: true })
+  const targets = area
+    .locator(
+      'button, a[href], [role="combobox"], input, textarea, [role="menuitem"], [role="menuitemradio"], [role="option"]',
+    )
+    .filter({ visible: true })
   const all = await targets.all()
   expect(all.length, 'no targets to measure').toBeGreaterThan(0)
   for (const target of all) {
@@ -199,4 +203,136 @@ test('long project, label and task names never scroll sideways at 360 px', async
   await chat(page).getByRole('button', { name: 'Delete' }).click()
   await expect(chat(page).getByRole('list', { name: 'Conversation' })).toContainText('Deleted it.')
   await noOverflow(page, 'chat receipt')
+})
+
+test('nothing scrolls sideways at any of the five widths', async ({ page, account }) => {
+  // The panels slide; measuring one half way would report it as outside the window.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await account.api.addTask({ title: 'Water the herbs', dueDate: today(), labels: ['home'] })
+  await page.goto('/inbox')
+  await expect(rows(page)).toHaveCount(1)
+  const bottomBar = page.getByRole('navigation', { name: 'Panels' })
+
+  for (const width of [360, 390, 768, 900, 1280]) {
+    await page.setViewportSize({ width, height: 800 })
+    await noOverflow(page, `${width} list`)
+    await main(page).getByRole('button', { name: 'Add task' }).first().click()
+    await expect(page.getByRole('dialog', { name: 'New task' })).toBeVisible()
+    await noOverflow(page, `${width} dialog`)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    if (width < 768) {
+      await page.getByRole('button', { name: 'Menu' }).click()
+      await expect(sidebar(page)).toBeVisible()
+      await noOverflow(page, `${width} menu`)
+      await page.keyboard.press('Escape')
+      await expect(sidebar(page)).toBeHidden()
+      await bottomBar.getByRole('button', { name: 'Chat' }).click()
+      await expect(chat(page)).toBeVisible()
+      await noOverflow(page, `${width} chat`)
+      await bottomBar.getByRole('button', { name: 'Tasks' }).click()
+      await expect(chat(page)).toBeHidden()
+    } else if (width < 1024) {
+      await page.getByRole('button', { name: 'Chat', exact: true }).click()
+      await expect(chat(page)).toBeVisible()
+      await noOverflow(page, `${width} chat`)
+      await page.keyboard.press('Escape')
+      await expect(chat(page)).toBeHidden()
+    }
+  }
+})
+
+test('at 768 px the sidebar stays and the chat slides over from the header', async ({
+  page,
+  account,
+}) => {
+  await page.setViewportSize({ width: 768, height: 1024 })
+  await account.api.addTask({ title: 'Water the herbs' })
+  await page.goto('/inbox')
+  await expect(rows(page)).toHaveCount(1)
+  await expect(sidebar(page)).toBeVisible()
+  await expect(chat(page)).toBeHidden()
+  await expect(page.getByRole('navigation', { name: 'Panels' })).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Menu' })).toBeHidden()
+
+  await page.getByRole('button', { name: 'Chat', exact: true }).click()
+  await expect(chat(page)).toBeVisible()
+  // A 380 px panel against the right edge.
+  await expect.poll(async () => (await box(chat(page))).x).toBe(768 - 380)
+  await say(page, 'delete')
+  await expect(chat(page).getByRole('button', { name: 'Keep' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(chat(page)).toBeHidden()
+})
+
+test('at 360 px every target of the menu, header, list, chat and dialogs is 40 px', async ({
+  page,
+  account,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await account.api.addProject('Allotment')
+  await account.api.addTask({ title: 'Water the herbs', dueDate: today(), labels: ['home'] })
+  await page.goto('/inbox')
+  await expect(rows(page)).toHaveCount(1)
+  const small = async (area: Locator, where: string) =>
+    expect.soft(await smallTargets(area), where).toEqual([])
+  const bottomBar = page.getByRole('navigation', { name: 'Panels' })
+
+  await small(page.getByRole('banner'), 'header')
+  await small(main(page), 'list')
+  await small(bottomBar, 'bottom bar')
+
+  await main(page).getByRole('combobox', { name: 'Status' }).click()
+  await small(page.getByRole('listbox'), 'status options')
+  await page.keyboard.press('Escape')
+  // Each menu of the sidebar from a fresh page: Escape on one also closes the panel around it.
+  for (const [name, opener] of [
+    ['project menu', 'Actions for project Allotment'],
+    ['account menu', account.email],
+  ] as const) {
+    await page.goto('/inbox')
+    await page.getByRole('button', { name: 'Menu' }).click()
+    await sidebar(page).getByRole('button', { name: opener }).click()
+    await small(page.getByRole('menu'), name)
+  }
+  await page.goto('/inbox')
+  await page.getByRole('button', { name: 'Menu' }).click()
+  await expect(sidebar(page).getByRole('link', { name: /^home/ })).toBeVisible()
+  await small(sidebar(page), 'menu')
+  await page.keyboard.press('Escape')
+  await expect(sidebar(page)).toBeHidden()
+
+  await main(page).getByRole('button', { name: 'Edit details of Water the herbs' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Edit task' })
+  await expect(dialog.getByLabel('Title')).toBeVisible()
+  await small(dialog, 'task dialog')
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+  const question = page.getByRole('dialog', { name: /^Delete/ })
+  await expect(question).toBeVisible()
+  await small(question, 'delete question')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  await bottomBar.getByRole('button', { name: 'Chat' }).click()
+  await say(page, 'delete')
+  await expect(chat(page).getByRole('button', { name: 'Keep' })).toBeVisible()
+  await small(chat(page), 'chat')
+})
+
+test('the bottom bar stays clear of a system gesture area', async ({ page, account }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await account.api.addTask({ title: 'Water the herbs' })
+  const session = await page.context().newCDPSession(page)
+  await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: 34 } })
+  await page.goto('/inbox')
+  await expect(rows(page)).toHaveCount(1)
+
+  const bar = page.getByRole('navigation', { name: 'Panels' })
+  for (const name of ['Tasks', 'Chat']) {
+    const tab = await box(bar.getByRole('button', { name }))
+    expect(tab.y + tab.height, name).toBeLessThanOrEqual(740 - 34 + 0.5)
+    expect(tab.height, name).toBeGreaterThanOrEqual(TOUCH)
+  }
 })

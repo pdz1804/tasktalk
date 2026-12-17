@@ -1,3 +1,5 @@
+import type { Page } from '@playwright/test'
+import { addDays } from '../src/shared/dates.ts'
 import { createAccount, expect, PASSWORD, test, today } from './support/fixtures.ts'
 import { checkbox, entry, main, row, rows, sidebar, tabTo } from './support/ui.ts'
 
@@ -83,3 +85,64 @@ test('a project and a task from start to end with the keyboard only', async ({ p
   await expect(checkbox(page, 'Complete', 'Order seeds')).toBeVisible()
   await expect(entry(page, 'Allotment', 1)).toBeVisible()
 })
+
+/** The focused control of a row and what covers it, or nothing when focus has left the rows. */
+function focusedInList(page: Page): Promise<{ name: string; hiddenBy: string[] } | null> {
+  return page.evaluate(() => {
+    const control = document.activeElement!
+    if (!control.closest('#main li[data-task]')) return null
+    const box = control.getBoundingClientRect()
+    const view = document.getElementById('main')!.getBoundingClientRect()
+    const hiddenBy = [...document.querySelectorAll('#main *')]
+      .filter((element) => getComputedStyle(element).position === 'sticky')
+      .filter((heading) => {
+        const over = heading.getBoundingClientRect()
+        return over.bottom > box.top + 0.5 && over.top < box.bottom - 0.5
+      })
+      .map((heading) => `the heading ${heading.textContent}`)
+    if (box.top < view.top - 0.5 || box.bottom > view.bottom + 0.5) hiddenBy.push('the edge')
+    const name = control.getAttribute('aria-label') ?? control.textContent ?? ''
+    return { name, hiddenBy }
+  })
+}
+
+for (const [width, height] of [
+  [1280, 500],
+  [390, 640],
+] as const) {
+  test(`Shift+Tab up a scrolled list keeps the focused control in sight at ${width} px`, async ({
+    page,
+    account,
+  }) => {
+    await page.setViewportSize({ width, height })
+    // Several groups, each with its own heading that stays on top.
+    const dates = [addDays(today(), -1), today(), addDays(today(), 30), undefined]
+    for (const [group, dueDate] of dates.entries()) {
+      for (let number = 1; number <= 5; number++) {
+        await account.api.addTask({
+          title: `Task ${group}-${number}`,
+          ...(dueDate ? { dueDate } : {}),
+        })
+      }
+    }
+    await page.goto('/inbox')
+    await expect(rows(page)).toHaveCount(20)
+    await rows(page)
+      .last()
+      .getByRole('button', { name: /^Edit details of / })
+      .focus()
+    const scrolled = await page.locator('#main').evaluate((element) => element.scrollTop)
+    expect(scrolled).toBeGreaterThan(height)
+
+    const hidden: string[] = []
+    let controls = 0
+    for (let spot = await focusedInList(page); spot; spot = await focusedInList(page)) {
+      controls++
+      if (spot.hiddenBy.length > 0) hidden.push(`${spot.name} under ${spot.hiddenBy.join(', ')}`)
+      await page.keyboard.press('Shift+Tab')
+    }
+    // The checkbox, title, due date, priority and edit button of every row.
+    expect(controls).toBe(20 * 5)
+    expect(hidden).toEqual([])
+  })
+}
