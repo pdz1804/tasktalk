@@ -221,8 +221,10 @@ describe('chat panel with a model', () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
     expect(within(conversation()).getByText('Thinking…')).toBeInTheDocument()
     expect(within(conversation()).getAllByText('Assistant:')).toHaveLength(1)
+    const row = within(conversation()).getByText('Thinking…').closest('li')
     await act(async () => speak())
-    await within(conversation()).findByText('Here.')
+    // The answer takes over the row, so it does not fade in a second time.
+    expect((await within(conversation()).findByText('Here.')).closest('li')).toBe(row)
     expect(screen.queryByText('Thinking…')).not.toBeInTheDocument()
   })
 
@@ -654,6 +656,33 @@ describe('a failed answer', () => {
     await act(async () => next.release())
     await within(conversation()).findByText('All done.')
     expect(screen.queryByText('Thinking…')).not.toBeInTheDocument()
+  })
+
+  it('shows one caret, on the new text, while a kept answer is being continued', async () => {
+    const next = held(async (writer) => {
+      writer.write({ type: 'text-start', id: 't2' })
+      writer.write({ type: 'text-delta', id: 't2', delta: 'Second answer ' })
+      await new Promise<never>(() => {})
+    })
+    const { user, container } = setup({
+      answers: [
+        () =>
+          streamed((writer) => {
+            created(writer)
+            writer.write({ type: 'text-start', id: 't1' })
+            writer.write({ type: 'text-delta', id: 't1', delta: 'Partial words ' })
+            writer.write({ type: 'error', errorText: SERVER_ERROR })
+          }),
+        next.response,
+      ],
+    })
+    await write(user, 'add rent')
+    await user.click(await screen.findByRole('button', { name: 'Try again' }))
+    expect(within(conversation()).getByText('Thinking…')).toBeInTheDocument()
+    expect(container.querySelector('[data-caret]')).not.toBeInTheDocument()
+    await act(async () => next.release())
+    await within(conversation()).findByText('Second answer')
+    expect(container.querySelectorAll('[data-caret]')).toHaveLength(1)
   })
 
   it('asks again from the question when nothing was done, after a refusal too', async () => {

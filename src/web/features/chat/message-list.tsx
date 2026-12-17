@@ -63,7 +63,13 @@ export function MessageList({ messages, busy, waiting, unsure, onAnswer }: Messa
             </p>
           )
         }
-        const writing = busy && message === last && part.state === 'streaming'
+        // A text cut off by an error keeps `streaming` for good: only the newest part is written.
+        const writing =
+          busy &&
+          !waiting &&
+          message === last &&
+          index === message.parts.length - 1 &&
+          part.state === 'streaming'
         return (
           <p
             key={index}
@@ -93,34 +99,43 @@ export function MessageList({ messages, busy, waiting, unsure, onAnswer }: Messa
       )
     })
 
+  // The thinking row and the answer that replaces it share a key, so React keeps the one element
+  // and it does not fade in again. The key is the message being answered.
+  const answerKey = (asked: UIMessage | undefined) => `answer-${asked?.id}`
+  const rows = messages.map((message, index) => {
+    if (message.role === 'user') {
+      return (
+        <li
+          key={message.id}
+          className="flex max-w-[85%] flex-col items-end self-end motion-safe:animate-rise"
+        >
+          <span className="sr-only">You:</span>
+          {partsOf(message)}
+        </li>
+      )
+    }
+    if (!hasContent(message)) return null
+    return (
+      <AssistantRow key={answerKey(messages[index - 1])}>
+        {partsOf(message)}
+        {/* A continued answer keeps its row, so the wait is shown at its end. */}
+        {waiting && message === last && <Thinking />}
+      </AssistantRow>
+    )
+  })
+  if (thinking) {
+    // An answer with nothing to show yet has no row of its own.
+    const asked = last?.role === 'assistant' ? messages.at(-2) : last
+    rows.push(
+      <AssistantRow key={answerKey(asked)}>
+        <Thinking />
+      </AssistantRow>,
+    )
+  }
+
   return (
     <ul aria-label="Conversation" className="flex flex-col gap-3">
-      {messages.map((message) => {
-        if (message.role === 'user') {
-          return (
-            <li
-              key={message.id}
-              className="flex max-w-[85%] flex-col items-end self-end motion-safe:animate-rise"
-            >
-              <span className="sr-only">You:</span>
-              {partsOf(message)}
-            </li>
-          )
-        }
-        if (!hasContent(message)) return null
-        return (
-          <AssistantRow key={message.id}>
-            {partsOf(message)}
-            {/* A continued answer keeps its row, so the wait is shown at its end. */}
-            {waiting && message === last && <Thinking />}
-          </AssistantRow>
-        )
-      })}
-      {thinking && (
-        <AssistantRow>
-          <Thinking />
-        </AssistantRow>
-      )}
+      {rows}
     </ul>
   )
 }
