@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react'
@@ -17,6 +18,7 @@ import { useRegistry } from '../../registry.ts'
 import { LoadingPage, PartBoundary } from '../../router.tsx'
 import { Button } from '../ui/button.tsx'
 import { AccountMenu } from './account-menu.tsx'
+import { skipCrossFade } from './view-cross-fade.ts'
 
 /**
  * While `open`: moves focus into the panel once it can take it, closes on Escape and, when the
@@ -121,6 +123,9 @@ export function AppShell() {
   useSlideOver(menuOpen, closeMenu, menuPanel)
   useSlideOver(chatOpen, closeChat, chatRef)
   const leaveMenu = useCallback(() => flushSync(closeMenu), [closeMenu])
+  useLayoutEffect(() => {
+    if (menuOpen || chatOpen) skipCrossFade()
+  }, [menuOpen, chatOpen])
 
   return (
     <div className="flex h-dvh w-full overflow-hidden">
@@ -140,7 +145,7 @@ export function AppShell() {
         data-open={menuOpen}
         inert={inertSidebar}
         className={cn(
-          'flex w-72 max-w-[85vw] shrink-0 flex-col border-r border-line bg-panel outline-none transition-[transform,visibility] duration-(--dur-med) ease-(--ease-settle)',
+          'flex w-72 max-w-[85vw] shrink-0 flex-col border-r border-line bg-panel outline-none transition-[translate,visibility] duration-(--dur-med) ease-(--ease-settle)',
           'max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:-translate-x-full max-md:invisible max-md:data-[open=true]:visible max-md:data-[open=true]:translate-x-0 max-md:data-[open=true]:shadow-sheet',
           'max-md:pb-[env(safe-area-inset-bottom)]',
           'md:w-60',
@@ -228,6 +233,8 @@ export function AppShell() {
             </Suspense>
           </PartBoundary>
         </main>
+        {/* The inset is 0 unless the viewport covers the whole screen; until then the browser
+            itself keeps the page clear of the gesture area. */}
         <nav
           aria-label="Panels"
           inert={menuCovers}
@@ -263,7 +270,7 @@ export function AppShell() {
         data-open={chatOpen}
         inert={inertChat}
         className={cn(
-          'flex min-h-0 flex-col bg-panel outline-none transition-[transform,visibility] duration-(--dur-med) ease-(--ease-settle)',
+          'flex min-h-0 flex-col bg-panel outline-none transition-[translate,visibility] duration-(--dur-med) ease-(--ease-settle)',
           // Phone: fills the page above the bottom bar.
           'max-lg:invisible max-lg:fixed max-lg:inset-x-0 max-lg:top-0 max-lg:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] max-lg:z-30 max-lg:data-[open=true]:visible',
           // Tablet: a 380 px panel from the right edge.

@@ -317,10 +317,10 @@ describe('moving between views', () => {
   }
 
   /** What a browser with view transitions does, without the picture. jsdom has none. */
-  function stubViewTransitions() {
+  function stubViewTransitions(skipTransition = () => {}) {
     const start = vi.fn((update: () => Promise<void>) => {
       const done = Promise.resolve().then(update)
-      return { ready: done, finished: done, updateCallbackDone: done }
+      return { ready: done, finished: done, updateCallbackDone: done, skipTransition }
     })
     Object.assign(document, { startViewTransition: start })
     return start
@@ -343,6 +343,55 @@ describe('moving between views', () => {
 
     expect(transition).toHaveBeenCalledTimes(1)
     expect(screen.getByRole('heading', { name: 'Later page' })).toBeInTheDocument()
+  })
+
+  it('keeps the options of a move it fades', async () => {
+    const transition = stubViewTransitions()
+    const { router } = await start()
+
+    await act(() => router.navigate('/later', { replace: true, state: { x: 1 } }))
+
+    expect(transition).toHaveBeenCalledTimes(1)
+    expect(router.state.historyAction).toBe('REPLACE')
+    expect(router.state.location.state).toEqual({ x: 1 })
+  })
+
+  it('does not fade a move made while a panel covers the view', async () => {
+    stubMatchMedia({ width: 360 })
+    const transition = stubViewTransitions()
+    const user = userEvent.setup()
+    const { router } = await start()
+    await user.click(screen.getByRole('button', { name: 'Menu' }))
+
+    await act(() => router.navigate('/later'))
+
+    expect(transition).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { name: 'Later page' })).toBeInTheDocument()
+  })
+
+  it('does not fade while a panel is still moving off the view', async () => {
+    const transition = stubViewTransitions()
+    const { router } = await start()
+    const chat = screen.getByRole('complementary', { name: 'Chat' })
+    Object.assign(chat, { getAnimations: () => [{}] })
+
+    await act(() => router.navigate('/later'))
+
+    expect(transition).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { name: 'Later page' })).toBeInTheDocument()
+  })
+
+  it('ends the fade when a panel opens over the view', async () => {
+    const skip = vi.fn()
+    stubViewTransitions(skip)
+    const user = userEvent.setup()
+    const { router } = await start()
+    await act(() => router.navigate('/later'))
+    expect(skip).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: 'Chat', expanded: false }))
+
+    expect(skip).toHaveBeenCalled()
   })
 
   it('does not fade when only the query of the view shown changes', async () => {
