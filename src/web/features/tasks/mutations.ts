@@ -6,7 +6,7 @@ import { toast } from '../../components/ui/toast.tsx'
 import { ApiError, api, unwrap } from '../../lib/api.ts'
 import { invalidateAll, queryKeys } from '../../lib/query.ts'
 import { usePrefersReducedMotion } from '../../lib/use-media-query.ts'
-import { completionsSeen, startCompletion } from './completion.ts'
+import { completionsSeen, startCompletion, trackCompletion } from './completion.ts'
 import { taskListsKey } from './queries.ts'
 
 function patchCachedTask(client: QueryClient, taskId: string, patch: Partial<Task>): void {
@@ -29,7 +29,13 @@ const messageOf = (error: unknown) =>
     ? (Object.values(error.fields ?? {})[0] ?? error.message)
     : 'Something went wrong. Try again.'
 
-type Change = { kind: 'status'; done: boolean } | { kind: 'priority'; priority: Priority }
+type Change =
+  /** `leaves`: the list holds open tasks only, so completing takes the row off the screen. */
+  { kind: 'status'; done: boolean; leaves: boolean } | { kind: 'priority'; priority: Priority }
+
+// Only a row that is on its way out has anything to be seen before the lists are asked again.
+// Where it stays, holding them back would only keep its controls locked.
+const isLeaving = (change: Change) => change.kind === 'status' && change.done && change.leaves
 
 /** Checkbox and priority: the row changes at once and goes back when the server refuses. */
 export function useQuickChange(task: Task) {
@@ -43,10 +49,12 @@ export function useQuickChange(task: Task) {
         return unwrap(await api.api.tasks[':id'].$patch({ param, json }))
       }
       const route = api.api.tasks[':id']
-      return unwrap(await (change.done ? route.complete : route.reopen).$post({ param }))
+      const request = (change.done ? route.complete : route.reopen).$post({ param })
+      if (isLeaving(change)) trackCompletion(request)
+      return unwrap(await request)
     },
     onMutate: async (change) => {
-      if (change.kind === 'status' && change.done) startCompletion(reducedMotion)
+      if (isLeaving(change)) startCompletion(reducedMotion)
       await client.cancelQueries({ queryKey: taskListsKey })
       const before: Partial<Task> =
         change.kind === 'status' ? { status: task.status } : { priority: task.priority }

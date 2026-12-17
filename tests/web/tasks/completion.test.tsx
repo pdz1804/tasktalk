@@ -6,7 +6,7 @@ import { dialogBus } from '../../../src/web/lib/dialog-bus.ts'
 import { completionMs } from '../../../src/web/features/tasks/completion.ts'
 import { stubBrowserApis, stubMatchMedia } from '../foundation/helpers.tsx'
 import { makeTask } from './fixtures.ts'
-import { renderTasks, server } from './helpers.tsx'
+import { deferred, renderTasks, server } from './helpers.tsx'
 
 const main = () => within(screen.getByRole('main'))
 const root = document.documentElement
@@ -82,6 +82,77 @@ describe('completing a task in the open list', () => {
     await waitFor(() => expect(row()).toBeNull())
     expect(seen).toEqual({ fade: true, strike: true, fullTick: true })
     expect((asked[1] as number) - clicked).toBeGreaterThanOrEqual(240)
+  })
+})
+
+describe('two ticks close together', () => {
+  it('does not show the second one undone while its request is still on the way', async () => {
+    stubMatchMedia()
+    let firstDone = false
+    let listed = 0
+    const second = deferred()
+    const fetch = server(() => [], {
+      'GET /api/tasks': () => {
+        listed += 1
+        return Response.json([
+          ...(firstDone ? [] : [makeTask()]),
+          makeTask({ id: 't2', title: 'Water plants' }),
+        ])
+      },
+      'POST /api/tasks/t1/complete': () => {
+        firstDone = true
+        return Response.json(makeTask({ status: 'done' }))
+      },
+      'POST /api/tasks/t2/complete': second.handler,
+    })
+    await renderTasks(fetch)
+    const first = await main().findByRole(
+      'checkbox',
+      { name: 'Complete Pay rent' },
+      { timeout: 10_000 },
+    )
+    const user = userEvent.setup()
+    await user.click(first)
+    await user.click(main().getByRole('checkbox', { name: 'Complete Water plants' }))
+
+    // Well past the motion of both: only the unanswered request can hold the list back now.
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    expect(main().getByRole('checkbox', { name: 'Reopen Water plants' })).toBeChecked()
+    expect(listed).toBe(1)
+
+    second.resolve(Response.json(makeTask({ id: 't2', status: 'done' })))
+    await waitFor(() => expect(row()).toBeNull())
+  })
+})
+
+describe('unticking straight away where the row stays', () => {
+  it('sends the reopen as well as the completion', async () => {
+    stubMatchMedia()
+    let done = false
+    const sent: string[] = []
+    const answer = (status: 'open' | 'done') => () => {
+      done = status === 'done'
+      sent.push(status)
+      return Response.json(makeTask({ status }))
+    }
+    const fetch = server(() => [], {
+      'GET /api/tasks': () => Response.json([makeTask({ status: done ? 'done' : 'open' })]),
+      'POST /api/tasks/t1/complete': answer('done'),
+      'POST /api/tasks/t1/reopen': answer('open'),
+    })
+    await renderTasks(fetch)
+    const user = userEvent.setup()
+    await main().findByRole('checkbox', { name: 'Complete Pay rent' }, { timeout: 10_000 })
+    await user.click(main().getByRole('combobox', { name: 'Status' }))
+    await user.click(await screen.findByRole('option', { name: 'All' }))
+    const box = await main().findByRole('checkbox', { name: 'Complete Pay rent' })
+
+    await user.click(box)
+    // Shorter than the motion, long enough for the server to have answered.
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    await user.click(main().getByRole('checkbox', { name: 'Reopen Pay rent' }))
+
+    await waitFor(() => expect(sent).toEqual(['done', 'open']))
   })
 })
 

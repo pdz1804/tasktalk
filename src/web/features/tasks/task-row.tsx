@@ -60,7 +60,8 @@ export function TaskRow({ task, today, showProject, leavesWhenDone }: TaskRowPro
           // A tick being saved stays at full strength, or it could hardly be seen being drawn.
           className="aria-disabled:data-[state=unchecked]:opacity-50"
           onCheckedChange={(checked) => {
-            if (!quick.isPending) quick.mutate({ kind: 'status', done: checked === true })
+            const done = checked === true
+            if (!quick.isPending) quick.mutate({ kind: 'status', done, leaves: leavesWhenDone })
           }}
         />
       </span>

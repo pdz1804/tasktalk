@@ -10,18 +10,30 @@ export function completionMs(reducedMotion: boolean): number {
   return Math.min(token.endsWith('ms') ? length : length * 1000, LONGEST_MS)
 }
 
-// Shared by every row: a refresh for one completion must not cut short the motion of another.
+// Shared by every row: a refresh for one completion must not cut short the motion of another, or
+// read the list while the server still has another one open.
 let motionEnds = 0
+const unanswered = new Set<Promise<unknown>>()
 
 export function startCompletion(reducedMotion: boolean): void {
   motionEnds = Math.max(motionEnds, performance.now() + completionMs(reducedMotion))
 }
 
-/** Resolves once no completion is moving, so the lists can be asked again. */
+/** Holds the lists back until the server has answered, whether it accepts or refuses. */
+export function trackCompletion(request: Promise<unknown>): void {
+  const forget = () => {
+    unanswered.delete(request)
+  }
+  unanswered.add(request)
+  void request.then(forget, forget)
+}
+
+/** Resolves once no completion is moving or unanswered, so the lists can be asked again. */
 export async function completionsSeen(): Promise<void> {
-  let left = motionEnds - performance.now()
-  while (left > 0) {
-    await new Promise((resolve) => setTimeout(resolve, left))
-    left = motionEnds - performance.now()
+  for (;;) {
+    const left = motionEnds - performance.now()
+    if (left > 0) await new Promise((resolve) => setTimeout(resolve, left))
+    else if (unanswered.size > 0) await Promise.allSettled(unanswered)
+    else return
   }
 }
