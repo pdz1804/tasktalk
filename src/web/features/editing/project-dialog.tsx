@@ -100,7 +100,8 @@ function ExistingProject({ request }: { request: ExistingRequest }) {
   const project = projects.data?.find((item) => item.id === request.projectId)
   const missing = !project && projects.isSuccess && !projects.isFetching
   const close = () => closeRequest(request)
-  const deleted = useRef(false)
+  // Where focus goes once the project's row, which asked, has left the page.
+  const after = useRef<'page' | 'inbox'>(undefined)
 
   useEffect(() => {
     if (missing) gone('Project')
@@ -115,19 +116,29 @@ function ExistingProject({ request }: { request: ExistingRequest }) {
         destructive
         onCancel={close}
         // The button that asked is in the project's row, which is about to go.
-        returnTo={() => (deleted.current ? document.getElementById('main') : null)}
+        returnTo={() =>
+          after.current === undefined
+            ? null
+            : ((after.current === 'inbox'
+                ? document.querySelector<HTMLElement>('#main h1')
+                : null) ?? document.getElementById('main'))
+        }
         onConfirm={async () => {
           try {
             await unwrap(await api.api.projects[':id'].$delete({ param: { id: project.id } }))
           } catch (error) {
             if (!isNotFound(error)) throw error
-            deleted.current = true
+            after.current = 'page'
             return gone('Project')
           }
-          deleted.current = true
-          // The page of a deleted project has nothing to show. Leaving first also means the
-          // refresh does not ask for that project's tasks.
-          if (shown === project.id) await navigate('/inbox', { replace: true })
+          after.current = 'page'
+          // The page of a deleted project has nothing to show. It has to be off the screen before
+          // the refresh, or its list is asked for again: without `flushSync` the new page is drawn
+          // later than `navigate` resolves.
+          if (shown === project.id) {
+            await navigate('/inbox', { replace: true, flushSync: true })
+            after.current = 'inbox'
+          }
           saved()
         }}
       />

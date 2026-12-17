@@ -6,6 +6,7 @@ import { EmptyState, ErrorState } from '../../components/empty-state.tsx'
 import { Button } from '../../components/ui/button.tsx'
 import { Skeleton } from '../../components/ui/skeleton.tsx'
 import { ApiError } from '../../lib/api.ts'
+import { cn } from '../../lib/cn.ts'
 import { dialogBus } from '../../lib/dialog-bus.ts'
 import { highlightStore } from '../../lib/highlight.ts'
 import { FilterBar } from './filter-bar.tsx'
@@ -51,12 +52,19 @@ function addTask(spec: ViewSpec): void {
   })
 }
 
+/** The shape of rows on their way: a box, a title and the line under it. */
 function ListSkeleton() {
   return (
-    <div role="status" aria-label="Loading tasks" className="flex flex-col gap-3 py-4">
-      <Skeleton className="h-12 w-full" />
-      <Skeleton className="h-12 w-full" />
-      <Skeleton className="h-12 w-2/3" />
+    <div role="status" aria-label="Loading tasks" className="flex flex-col pt-2">
+      {['w-3/5', 'w-2/5', 'w-3/4', 'w-1/2'].map((width) => (
+        <div key={width} className="flex gap-4 border-b border-line px-3 py-4">
+          <Skeleton className="size-5 shrink-0" />
+          <div className="flex flex-1 flex-col gap-2">
+            <Skeleton className={cn('h-4', width)} />
+            <Skeleton className="h-2.5 w-1/4" />
+          </div>
+        </div>
+      ))}
     </div>
   )
 }
@@ -147,8 +155,12 @@ export function TaskPage({ spec }: { spec: ViewSpec }) {
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 p-3 md:p-5">
-      <div className="flex items-center justify-between gap-2">
-        <h1 ref={heading} tabIndex={-1} className="min-w-0 text-xl font-semibold break-words">
+      <div className="flex items-end justify-between gap-2 border-b border-fg pb-2">
+        <h1
+          ref={heading}
+          tabIndex={-1}
+          className="min-w-0 font-display text-3xl leading-tight font-medium tracking-tight break-words md:text-[2.3rem]"
+        >
           {title}
         </h1>
         <Button variant="primary" onClick={() => addTask(spec)}>
@@ -184,9 +196,18 @@ export function TaskPage({ spec }: { spec: ViewSpec }) {
         ) : (
           groupTasks(tasks, spec.view, today).map((group) => (
             <section key={group.key} aria-labelledby={`group-${group.key}`}>
-              <h2 id={`group-${group.key}`} className="px-2 pt-2 pb-1 font-semibold text-fg-muted">
-                {group.title}
-              </h2>
+              {/* Stays on top while its rows pass under it. */}
+              <div className="sticky top-0 z-10 flex items-baseline gap-2 border-b border-control bg-canvas px-1 pt-3 pb-1.5">
+                <h2
+                  id={`group-${group.key}`}
+                  className="font-display text-[1.05rem] font-semibold italic"
+                >
+                  {group.title}
+                </h2>
+                <span aria-hidden className="tabular text-xs text-fg-muted">
+                  {group.tasks.length}
+                </span>
+              </div>
               <ul>
                 {group.tasks.map((task) => (
                   <TaskRow
@@ -194,6 +215,8 @@ export function TaskPage({ spec }: { spec: ViewSpec }) {
                     task={task}
                     today={today}
                     showProject={spec.view !== 'inbox' && spec.view !== 'project'}
+                    // Not while rows of another filter are still on screen.
+                    leavesWhenDone={applied.status === 'open' && !list.isPlaceholderData}
                   />
                 ))}
               </ul>

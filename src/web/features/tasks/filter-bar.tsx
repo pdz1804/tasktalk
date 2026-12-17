@@ -27,20 +27,20 @@ export function FilterBar({
         aria-label="Search tasks"
         placeholder="Search title or notes"
         maxLength={limits.searchText}
-        className="min-w-40 flex-1"
+        className="min-w-40 flex-1 max-md:basis-full"
         value={filters.q}
         onChange={(event) => onChange({ ...filters, q: event.target.value })}
       />
       <Select
         aria-label="Priority"
-        className="w-36"
+        className="w-36 max-md:flex-1"
         options={[{ value: 'any', label: 'Any priority' }, ...priorityOptions]}
         value={filters.priority}
         onValueChange={(value) => onChange({ ...filters, priority: value as Filters['priority'] })}
       />
       <Select
         aria-label="Status"
-        className="w-32"
+        className="w-32 max-md:flex-1"
         options={statusOptions}
         value={filters.status}
         onValueChange={(value) => onChange({ ...filters, status: value as TaskStatusFilter })}
