@@ -42,8 +42,8 @@ export function watchMotion(page: Page): Promise<void> {
     }
     const frame = () => {
       for (const animation of document.getAnimations()) {
-        const duration = Number(animation.effect?.getComputedTiming().duration) || 0
-        log.longest = Math.max(log.longest, duration)
+        const endTime = Number(animation.effect?.getComputedTiming().endTime ?? 0)
+        log.longest = Math.max(log.longest, endTime)
       }
       requestAnimationFrame(frame)
     }
@@ -54,28 +54,37 @@ export function watchMotion(page: Page): Promise<void> {
 export const motionLog = (page: Page) =>
   page.evaluate(() => (window as unknown as { motionLog: MotionLog }).motionLog)
 
-/** Where the left edge of a panel is on every frame for a second and a half around `act`. */
+/** Samples the panel before `act` and through a settle window after it finishes. */
 export async function positionsWhile(
   page: Page,
   id: string,
   act: () => Promise<void>,
 ): Promise<number[]> {
-  await page.evaluate((id) => {
+  const sampling = await page.evaluateHandle((id) => {
     const panel = document.getElementById(id)!
     const positions: number[] = []
+    let until = Infinity
     const sampled = new Promise<number[]>((resolve) => {
-      const start = performance.now()
       const frame = () => {
         positions.push(panel.getBoundingClientRect().x)
-        if (performance.now() - start < 1500) requestAnimationFrame(frame)
+        if (performance.now() < until) requestAnimationFrame(frame)
         else resolve(positions)
       }
       frame()
     })
-    Object.assign(window, { sampled })
+    return {
+      settle: () => {
+        until = performance.now() + 500
+        return sampled
+      },
+    }
   }, id)
-  await act()
-  return page.evaluate(() => (window as unknown as { sampled: Promise<number[]> }).sampled)
+  try {
+    await act()
+    return await sampling.evaluate(({ settle }) => settle())
+  } finally {
+    await sampling.dispose()
+  }
 }
 
 /** The different places a panel was seen in between the two ends of its way. */

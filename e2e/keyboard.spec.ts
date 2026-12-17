@@ -127,6 +127,14 @@ for (const [width, height] of [
     }
     await page.goto('/inbox')
     await expect(rows(page)).toHaveCount(20)
+    const stickyHeadings = await main(page)
+      .getByRole('heading', { level: 2 })
+      .evaluateAll((headings) =>
+        headings
+          .filter((heading) => getComputedStyle(heading.parentElement!).position === 'sticky')
+          .map((heading) => heading.textContent),
+      )
+    expect(stickyHeadings).toEqual(['Overdue', 'Today', 'Later', 'No date'])
     await rows(page)
       .last()
       .getByRole('button', { name: /^Edit details of / })

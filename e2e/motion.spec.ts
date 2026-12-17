@@ -82,16 +82,33 @@ test('with reduced motion nothing animates and every duration is under 1 ms', as
   })
 
   await test.step('the chat and the menu sliding over the page', async () => {
-    await page.setViewportSize({ width: 900, height: 800 })
+    const tabletWidth = 900
+    await page.setViewportSize({ width: tabletWidth, height: 800 })
     const open = page.getByRole('button', { name: 'Chat', exact: true })
+    const chatPanel = page.locator('#chat')
+    // At the desktop width the chat was already on screen. Wait for the closed tablet position.
+    await expect(chatPanel).toBeHidden()
+    await expect
+      .poll(() => chatPanel.evaluate((panel) => panel.getBoundingClientRect().left))
+      .toBeGreaterThanOrEqual(tabletWidth)
     const chatPath = await positionsWhile(page, 'chat', () => open.click())
+    await expect(chatPanel).toBeVisible()
+    expect(Math.abs(chatPath[0]! - chatPath.at(-1)!)).toBeGreaterThan(10)
     expect(placesBetween(chatPath)).toBe(0)
     await still('chat slide-over')
     await page.keyboard.press('Escape')
+    await expect(chatPanel).toBeHidden()
 
     await page.setViewportSize({ width: 390, height: 844 })
     const menu = page.getByRole('button', { name: 'Menu' })
+    const menuPanel = page.locator('#sidebar')
+    await expect(menuPanel).toBeHidden()
+    await expect
+      .poll(() => menuPanel.evaluate((panel) => panel.getBoundingClientRect().right))
+      .toBeLessThanOrEqual(0)
     const menuPath = await positionsWhile(page, 'sidebar', () => menu.click())
+    await expect(menuPanel).toBeVisible()
+    expect(Math.abs(menuPath[0]! - menuPath.at(-1)!)).toBeGreaterThan(10)
     expect(placesBetween(menuPath)).toBe(0)
     await still('menu')
   })
@@ -146,39 +163,54 @@ test('a second view clicked while the first one fades in is taken', async ({ pag
     return [box.x + box.width / 2, box.y + box.height / 2] as const
   }
   const [first, second] = [await centre('Today'), await centre('Upcoming')]
-  await page.evaluate(() => {
+  const observed = await page.evaluateHandle(() => {
     const fading = () =>
       document
         .getAnimations()
-        .find((animation) =>
-          (animation.effect as KeyframeEffect).pseudoElement?.startsWith('::view-transition'),
+        .filter((animation) =>
+          (animation.effect as KeyframeEffect | null)?.pseudoElement?.startsWith(
+            '::view-transition',
+          ),
         )
-    const clicks: boolean[] = []
-    Object.assign(window, { fading, clicks })
-    document.addEventListener('click', () => clicks.push(fading() !== undefined), true)
+    const state = { held: 0, clicks: [] as boolean[] }
+    document.addEventListener('click', () => state.clicks.push(fading().length > 0), true)
+
+    const start = document.startViewTransition.bind(document)
+    document.startViewTransition = (update) => {
+      document.startViewTransition = start
+      const transition = start(update)
+      // Keep the live overlay in place across the round trip for the real mouse click.
+      void transition.ready.then(
+        () => {
+          const animations = fading()
+          for (const animation of animations) animation.pause()
+          state.held = animations.length
+        },
+        () => {},
+      )
+      return transition
+    }
+    return state
   })
 
   await page.mouse.click(...first)
-  // About 100 ms into the fade, told by the fade's own clock.
-  await page.waitForFunction(() => {
-    const { fading } = window as unknown as { fading: () => Animation | undefined }
-    return Number(fading()?.currentTime ?? 0) >= 100
-  })
+  await expect.poll(() => observed.evaluate(({ held }) => held)).toBeGreaterThan(0)
   await page.mouse.click(...second)
 
   await expect(page).toHaveURL('/upcoming')
   await expect(main(page).getByRole('heading', { name: 'Upcoming', level: 1 })).toBeVisible()
   await expect(link(page, 'Upcoming')).toHaveAttribute('aria-current', 'page')
-  const clicks = await page.evaluate(() => (window as unknown as { clicks: boolean[] }).clicks)
+  const clicks = await observed.evaluate(({ clicks }) => clicks)
+  await observed.dispose()
   expect(clicks, 'whether a fade ran at each click').toEqual([false, true])
 })
 
 interface Completion {
   /** What moved on the row, each with its length in milliseconds. */
   moved: Record<string, number>
-  /** From the press to the last frame with something still moving on the row. */
+  /** From the click to the last frame with something still moving on the row. */
   drawnAfter: number
-  /** From the press to the row leaving the page. */
+  /** From the click to the row leaving the page. */
   goneAfter: number
 }
 
@@ -203,18 +235,19 @@ async function complete(page: Page, title: string): Promise<Completion> {
           const name =
             (animation as CSSTransition).transitionProperty ??
             (animation as CSSAnimation).animationName
-          moved[name] = Number(animation.effect!.getComputedTiming().endTime)
+          const endTime = Number(animation.effect?.getComputedTiming().endTime ?? 0)
+          moved[name] = Math.max(moved[name] ?? 0, endTime)
           if (animation.playState === 'running') drawnAfter = performance.now() - start
         }
         requestAnimationFrame(frame)
       }
       element.addEventListener(
-        'pointerdown',
+        'click',
         () => {
           start = performance.now()
           requestAnimationFrame(frame)
         },
-        { once: true },
+        { once: true, capture: true },
       )
     })
     Object.assign(window, { done })
@@ -239,9 +272,12 @@ for (const motion of ['no-preference', 'reduce'] as const) {
       )
       // The row is kept until its motion has been seen.
       expect(goneAfter).toBeGreaterThanOrEqual(COMPLETION_LIMIT_MS)
+    } else {
+      expect(goneAfter).toBeLessThan(COMPLETION_LIMIT_MS)
     }
     for (const [name, length] of Object.entries(moved)) {
-      expect(length, name).toBeLessThanOrEqual(motion === 'reduce' ? 1 : COMPLETION_LIMIT_MS)
+      if (motion === 'reduce') expect(length, name).toBeLessThan(1)
+      else expect(length, name).toBeLessThanOrEqual(COMPLETION_LIMIT_MS)
     }
     console.log(
       `measured, completion (motion: ${motion}): longest ${Math.max(0, ...Object.values(moved))} ms, ` +

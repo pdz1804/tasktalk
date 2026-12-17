@@ -284,7 +284,9 @@ test('at 360 px every target of the menu, header, list, chat and dialogs is 40 p
   await small(bottomBar, 'bottom bar')
 
   await main(page).getByRole('combobox', { name: 'Status' }).click()
-  await small(page.getByRole('listbox'), 'status options')
+  const options = page.getByRole('listbox')
+  await expect(options).toBeVisible()
+  await small(options, 'status options')
   await page.keyboard.press('Escape')
   // Each menu of the sidebar from a fresh page: Escape on one also closes the panel around it.
   for (const [name, opener] of [
@@ -294,7 +296,9 @@ test('at 360 px every target of the menu, header, list, chat and dialogs is 40 p
     await page.goto('/inbox')
     await page.getByRole('button', { name: 'Menu' }).click()
     await sidebar(page).getByRole('button', { name: opener }).click()
-    await small(page.getByRole('menu'), name)
+    const menu = page.getByRole('menu')
+    await expect(menu).toBeVisible()
+    await small(menu, name)
   }
   await page.goto('/inbox')
   await page.getByRole('button', { name: 'Menu' }).click()
@@ -307,9 +311,34 @@ test('at 360 px every target of the menu, header, list, chat and dialogs is 40 p
   const dialog = page.getByRole('dialog', { name: 'Edit task' })
   await expect(dialog.getByLabel('Title')).toBeVisible()
   await small(dialog, 'task dialog')
+  // Sample on mount as well, since the opening transform can shrink a target for just one frame.
+  const openingTargets = await page.evaluateHandle(() => ({
+    sizes: new Promise<{ name: string; width: number; height: number }[]>((resolve) => {
+      const observer = new MutationObserver(() => {
+        const question = [...document.querySelectorAll('[role="dialog"]')].find((dialog) =>
+          dialog.querySelector('h2')?.textContent?.startsWith('Delete "'),
+        )
+        if (!question) return
+        observer.disconnect()
+        resolve(
+          Array.from(question.querySelectorAll('button'), (button) => {
+            const { width, height } = button.getBoundingClientRect()
+            return { name: button.getAttribute('aria-label') ?? button.textContent, width, height }
+          }),
+        )
+      })
+      observer.observe(document.body, { childList: true, subtree: true })
+    }),
+  }))
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
   const question = page.getByRole('dialog', { name: /^Delete/ })
   await expect(question).toBeVisible()
+  const sizes = await openingTargets.evaluate(({ sizes }) => sizes)
+  await openingTargets.dispose()
+  expect(sizes.length, 'no buttons on mount').toBeGreaterThan(0)
+  expect
+    .soft(sizes.filter(({ width, height }) => Math.min(width, height) < TOUCH - 0.5))
+    .toEqual([])
   await small(question, 'delete question')
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')

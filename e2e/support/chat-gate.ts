@@ -7,13 +7,16 @@ import type { Page } from '@playwright/test'
 export async function holdChatRequest(page: Page): Promise<() => Promise<void>> {
   let open = () => {}
   const gate = new Promise<void>((resolve) => (open = resolve))
-  await page.route('**/api/chat', async (route) => {
-    await gate
-    await route.continue()
-  })
+  await page.route(
+    '**/api/chat',
+    async (route) => {
+      await gate
+      await route.continue()
+    },
+    { times: 1 },
+  )
   return async () => {
     open()
-    await page.unrouteAll({ behavior: 'wait' })
   }
 }
 

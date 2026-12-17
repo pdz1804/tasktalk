@@ -85,7 +85,7 @@ Run against the built app on port 4312 (fresh `data/e2e.db`, the scripted mock m
 | J9 | Widths 1280, 900, 768, 390 and 360 px | Three panes; the chat as a slide-over at 900 and 768 px; one pane and a bottom bar on a phone; no sideways scroll at any of the five, also with the longest project and label names at 360 px; targets at least 40 px high and wide in the list and chat at 390 px, and in the header, list, menus, pickers, dialogs, chat and bottom bar at 360 px; the bottom bar stays above an emulated 34 px gesture area |
 | J10 | Theme and keyboard | Light and dark both pass axe on sign-in, sign-up, the list, empty and not-found views, each dialog, the account menu, the phone list, menu and chat, and the chat ready, thinking, streaming, with receipts and a question, with a model error and with no model; the whole of J2 done with the keyboard only; Shift+Tab up a scrolled list never puts the focused control under a group heading |
 | J11 | Seeded data | After npm run db:seed the demo account shows the made-up projects and about 20 tasks |
-| J12 | Motion | The menu and the chat are seen at several places on their way in and out; a second view clicked with the plain mouse 100 ms into a fade is taken; a completion moves for 250 ms or less and the row stays until it has; with reduced motion every duration is under 1 ms, nothing animates and no view transition starts |
+| J12 | Motion | The menu and the chat are seen at several places on their way in and out. A real mouse click opens a second view while the first fade is held in progress. A completion moves for 250 ms or less and the row stays until it has. With reduced motion every duration is under 1 ms, nothing animates and no view transition starts. |
 | J13 | A title that looks like a script | Shown as text in the row, the edit field, the delete question, the chat question and the receipt; nothing runs and nothing is fetched |
 | J14 | Delete the project on screen, with and without motion | The Inbox heading has focus; the only request naming the project is the delete itself; no refused request and no console error |
 | J15 | Starter suggestions | Each fills the message box and focuses it; nothing is sent until the person presses Enter |
@@ -134,11 +134,14 @@ Printed by the end-to-end run; times vary by a few frames from run to run.
 | What | Measured | Limit | On |
 |---|---|---|---|
 | Completion: longest motion on the row | 250 ms | 250 ms | 2026-12-17 |
-| Completion: press to last moving frame | 261 to 264 ms, the first frame included | none | 2026-12-17 |
-| Completion: press to the row gone | 278 to 281 ms | at least 250 ms | 2026-12-17 |
-| Completion with reduced motion: press to the row gone | 31 to 43 ms, nothing longer than 0.01 ms | 1 ms of motion | 2026-12-17 |
+| Completion: click to last moving frame | 259 ms | none | 2026-12-17 |
+| Completion: click to the row gone | 280 ms | at least 250 ms | 2026-12-17 |
+| Completion with reduced motion: click to the row gone | 44 ms, with 0.01 ms of motion | under 250 ms for removal and under 1 ms of motion | 2026-12-17 |
 | Menu slide, and tablet chat slide | 13 and 14 places between the ends, each way | at least 3 | 2026-12-17 |
-| First load of script (`npm run check:bundle`) | 413,945 bytes, 47% less than the 782,350 of v0.1.0 | 430,000 bytes | 2026-12-17 |
+
+## First-load budget
+
+The post-build check (`npm run check:bundle`) measured 413,945 bytes on 2026-12-17, 47% below the 782,350 bytes of v0.1.0. The limit is 430,000 bytes.
 
 ## Expected errors
 
