@@ -29,8 +29,9 @@ const actionIcons: Record<Receipt['action'], LucideIcon> = {
   deleted: Trash2,
 }
 
+// The arrival only slides: a scale would shrink the buttons below their touch size while it lasts.
 const cardStyles =
-  'flex w-full items-start gap-2 rounded-lg border border-line bg-raised px-3 py-2 text-left [overflow-wrap:anywhere]'
+  'flex w-full items-start gap-2.5 rounded-control border border-line bg-raised px-3 py-2 text-left [overflow-wrap:anywhere] motion-safe:animate-rise'
 
 function Card({
   icon: Icon,
@@ -43,7 +44,7 @@ function Card({
 }) {
   return (
     <div className={cn(cardStyles, muted && 'text-fg-muted')}>
-      <Icon className="mt-0.5 size-4 shrink-0 text-fg-muted" aria-hidden />
+      <Icon className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />
       <div className="min-w-0 flex-1">{children}</div>
     </div>
   )
@@ -102,9 +103,17 @@ export function ToolCard({ part, busy, unsure, deleted, onAnswer }: ToolCardProp
           aria-label={question}
           tabIndex={-1}
           data-question
-          className={cn(cardStyles, 'flex-col gap-2')}
+          className={cn(cardStyles, 'flex-col gap-2.5 border-t-4 border-danger py-3')}
         >
-          <p className="font-medium">{question}</p>
+          <div className="flex items-start gap-2.5">
+            <span
+              className="grid size-8 shrink-0 place-items-center rounded-control bg-danger-soft text-danger"
+              aria-hidden
+            >
+              <Trash2 className="size-4" />
+            </span>
+            <p className="min-w-0 font-display text-lg font-medium">{question}</p>
+          </div>
           {/* Keep comes first for the keyboard, so Tab then Enter never deletes; it is shown last. */}
           <div className="flex flex-row-reverse justify-end gap-2">
             <Button variant="secondary" onClick={() => onAnswer(id, false)}>

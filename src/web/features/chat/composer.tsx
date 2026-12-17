@@ -49,7 +49,7 @@ export function Composer({
         placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={onKeyDown}
-        className="max-h-40 min-w-0 flex-1 resize-none rounded-md border border-control bg-raised px-3 py-2 text-base text-fg disabled:opacity-60 md:text-sm"
+        className="max-h-40 min-w-0 flex-1 resize-none rounded-control border border-control bg-raised px-3 py-2 text-base text-fg disabled:opacity-60 md:text-sm"
       />
       {busy ? (
         // The keys keep React from turning Stop into Send during the click, which would submit.
