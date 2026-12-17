@@ -48,12 +48,12 @@ export function AccountMenu() {
     // Not modal: the page behind stays in the accessibility tree, which a menu this small does not need to hide.
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger
-        className="flex h-12 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-hover md:h-10"
+        className="flex h-12 w-full items-center gap-2 rounded-control px-2 text-left hover:bg-hover md:h-10"
         {...(email ? {} : { 'aria-label': 'Account menu' })}
       >
         <span
           aria-hidden
-          className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent"
+          className="flex size-7 shrink-0 items-center justify-center rounded-full border border-fg text-accent"
         >
           <User className="size-4" />
         </span>
@@ -66,7 +66,9 @@ export function AccountMenu() {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" side="top">
         {email && <DropdownMenuLabel>{email}</DropdownMenuLabel>}
-        <DropdownMenuLabel>Theme</DropdownMenuLabel>
+        <DropdownMenuLabel className="font-display text-[0.8125rem] italic">
+          Theme
+        </DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={choice}
           onValueChange={(value) => setChoice(value as ThemeChoice)}

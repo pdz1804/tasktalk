@@ -205,9 +205,23 @@
     stroke-width: var(--stroke);
   }
 
-  /* Views swapped with the View Transitions API cross-fade at the app's pace. */
-  ::view-transition-old(root),
-  ::view-transition-new(root) {
+  /* Views swapped with the View Transitions API cross-fade at the app's pace. Only the view is
+     pictured, and the overlay passes the pointer through, so the navigation around it keeps taking
+     clicks while it fades. */
+  :root {
+    view-transition-name: none;
+  }
+
+  #main {
+    view-transition-name: view;
+  }
+
+  ::view-transition {
+    pointer-events: none;
+  }
+
+  ::view-transition-old(view),
+  ::view-transition-new(view) {
     animation-duration: var(--dur-med);
     animation-timing-function: var(--ease-settle);
   }
