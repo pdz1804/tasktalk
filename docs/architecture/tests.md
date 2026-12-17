@@ -119,9 +119,9 @@ What these do not prove: axe does not judge the contrast of the shimmering "Thin
 
 | Suite | Measured | Limit | On |
 |---|---|---|---|
-| `npm run lint` | 6 s | Commit 10 s | 2026-12-17 |
-| `npm run typecheck` | 4 s | Push 60 s | 2026-12-17 |
-| `npm test` | 23 s, 813 tests and 2 live ones skipped | Push 60 s | 2026-12-17 |
+| `npm run lint` | 6 s alone, 11 s with other work running | Commit 10 s | 2026-12-17 |
+| `npm run typecheck` | 4 s alone, 10 s with other work running | Push 60 s | 2026-12-17 |
+| `npm test` | 35 to 66 s with other work running, 979 tests and 2 live ones skipped | Push 60 s | 2026-12-17 |
 | `npm run build` | 2 s | Pull request 5 min | 2026-12-17 |
 | `npm run test:e2e` | 2.2 to 2.5 min in three runs, 35 tests, with its own build, on a computer also running other work | Pull request 5 min | 2026-12-17 |
 
