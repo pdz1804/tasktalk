@@ -87,7 +87,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
       {failure.form && (
         <p
           role="alert"
-          className="flex items-start gap-2 rounded-md border border-danger px-3 py-2 text-danger"
+          className="flex items-start gap-2 rounded-control border border-danger bg-danger-soft px-3 py-2 text-danger"
         >
           <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
           {failure.form}

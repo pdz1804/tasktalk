@@ -16,7 +16,7 @@ export function FormField({ label, hint, error, ...props }: FormFieldProps) {
   const describedBy = [error && errorId, hint && hintId].filter(Boolean).join(' ')
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="font-medium">
+      <label htmlFor={id} className="font-display text-base font-medium">
         {label}
       </label>
       <Input

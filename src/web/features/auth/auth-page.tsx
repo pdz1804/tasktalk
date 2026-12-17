@@ -10,25 +10,27 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center px-4 py-10">
       <div className="w-full max-w-sm">
-        <p className="mb-6 flex items-center justify-center gap-2 text-lg font-semibold">
+        <p className="mb-6 flex items-center justify-center gap-2.5 font-display text-2xl font-semibold">
           <span
             aria-hidden
-            className="flex size-8 items-center justify-center rounded-lg bg-accent text-accent-fg"
+            className="flex size-8 items-center justify-center rounded-full border-[1.5px] border-accent text-accent"
           >
-            <ListChecks className="size-5" />
+            <ListChecks className="size-4" />
           </span>
           TaskTalk
         </p>
-        <div className="rounded-xl border border-line bg-raised p-5 shadow-sm sm:p-7">
-          <h1 className="text-xl font-semibold tracking-tight">{screen.heading}</h1>
-          <p className="mt-1 text-fg-muted">{screen.intro}</p>
+        <div className="animate-lay rounded-panel border border-fg bg-raised p-5 shadow-sheet sm:p-7">
+          <h1 className="font-display text-3xl leading-tight font-medium tracking-tight">
+            {screen.heading}
+          </h1>
+          <p className="mt-2 border-b border-fg pb-4 text-fg-muted">{screen.intro}</p>
           <AuthForm mode={mode} />
         </div>
-        <p className="mt-4 flex flex-wrap items-center justify-center gap-x-1 text-fg-muted">
+        <p className="mt-6 flex flex-wrap items-center justify-center gap-x-1 text-fg-muted">
           {screen.switchPrompt}
           <Link
             to={screen.switchTo}
-            className="inline-flex min-h-10 items-center rounded-md px-1 font-medium text-accent underline underline-offset-4"
+            className="inline-flex min-h-10 items-center rounded-control px-1 font-medium text-accent underline underline-offset-4"
           >
             {screen.switchLabel}
           </Link>
