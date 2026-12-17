@@ -34,6 +34,22 @@ describe('the task list', () => {
     expect(edit.closest('li')).toHaveClass('group')
   })
 
+  it('keeps a focused control clear of the group heading that stays on top', async () => {
+    await renderTasks(server(() => [makeTask()]))
+    const edit = await main().findByRole('button', { name: 'Edit details of Pay rent' }, slow)
+
+    // Focus scrolls the control itself into view, so a margin on the row alone does nothing.
+    expect(edit.closest('li')).toHaveClass('**:scroll-mt-14')
+  })
+
+  it('keeps the checkbox touch area off the title on a narrow screen', async () => {
+    await renderTasks(server(() => [makeTask()]))
+    const box = await main().findByRole('checkbox', { name: 'Complete Pay rent' }, slow)
+
+    // The area reaches 11 px past the box, so the gap after it has to be wider than that.
+    expect(box.closest('li')).toHaveClass('max-md:gap-3')
+  })
+
   it('keeps each group heading on screen and counts its rows beside it', async () => {
     const today = localDate()
     await renderTasks(

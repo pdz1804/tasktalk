@@ -42,8 +42,9 @@ export function TaskRow({ task, today, showProject, leavesWhenDone }: TaskRowPro
       data-task={task.id}
       data-highlighted={highlighted || undefined}
       className={cn(
-        // The margin keeps a row scrolled into view clear of the group heading that stays on top.
-        'group flex scroll-mt-14 items-start gap-2 border-b border-line px-1 py-1.5',
+        // The margins keep a row or a focused control scrolled into view clear of the group heading
+        // that stays on top. The wider gap keeps the checkbox touch area off the title.
+        'group flex scroll-mt-14 **:scroll-mt-14 items-start gap-2 border-b border-line px-1 py-1.5 max-md:gap-3',
         'transition-[opacity,background-color] duration-(--dur-done) ease-in hover:bg-hover',
         'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent has-[:focus-visible]:ring-inset',
         done && leavesWhenDone && 'opacity-40',
