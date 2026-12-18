@@ -12,6 +12,10 @@ const publicRoutes = [
 ]
 const privateRoutes = [
   'GET /me',
+  'GET /auth/sessions',
+  'DELETE /auth/sessions/:id',
+  'POST /auth/password',
+  'POST /auth/account/delete',
   'GET /projects',
   'POST /projects',
   'PATCH /projects/:id',
