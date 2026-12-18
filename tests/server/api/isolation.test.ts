@@ -68,6 +68,7 @@ describe('two accounts over REST', () => {
       inbox: 0,
       today: 0,
       upcoming: 0,
+      doneToday: 0,
     })
   })
 })

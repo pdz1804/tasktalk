@@ -79,7 +79,7 @@ async function setup({ width = 1280, path = '/inbox', task = makeTask(), gone = 
       labels = labels.filter((label) => label.id !== 'l2')
       return new Response(null, { status: 204 })
     },
-    'GET /api/tasks/counts': () => Response.json({ inbox: 0, today: 0, upcoming: 0 }),
+    'GET /api/tasks/counts': () => Response.json({ inbox: 0, today: 0, upcoming: 0, doneToday: 0 }),
     'GET /api/tasks': ({ url }) => Response.json(listed(url)),
     'GET /api/tasks/t1': () =>
       gone

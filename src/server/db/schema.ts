@@ -81,6 +81,10 @@ export const tasks = sqliteTable(
     completedAt: text('completed_at'),
     createdAt: text('created_at').notNull().$defaultFn(now),
     updatedAt: text('updated_at').notNull().$defaultFn(now),
+    recurrence: text('recurrence'),
+    recurrenceAdvanced: integer('recurrence_advanced', { mode: 'boolean' })
+      .notNull()
+      .default(false),
   },
   (table) => [
     index('tasks_user_status_due_idx').on(table.userId, table.status, table.dueDate),
@@ -91,6 +95,24 @@ export const tasks = sqliteTable(
       'tasks_completed_at_check',
       sql`(${table.status} = 'done') = (${table.completedAt} is not null)`,
     ),
+  ],
+)
+
+export const subtasks = sqliteTable(
+  'subtasks',
+  {
+    id: id(),
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    done: integer('done', { mode: 'boolean' }).notNull().default(false),
+    position: integer('position').notNull(),
+  },
+  (table) => [
+    uniqueIndex('subtasks_task_position_idx').on(table.taskId, table.position),
+    check('subtasks_position_check', sql.raw('"position" > 0')),
+    check('subtasks_title_check', sql.raw('length(trim("title")) between 1 and 200')),
   ],
 )
 

@@ -17,7 +17,8 @@ test('the demo account of npm run db:seed shows its made-up projects and tasks',
   const api = new Api(context.request, MODEL_SERVER.url)
   await api.signIn(DEMO_EMAIL, DEMO_PASSWORD)
   await page.goto('/inbox')
-  await expect(rows(page)).toHaveCount(4)
+  await expect(rows(page)).toHaveCount(5)
+  await expect(rows(page).filter({ hasText: 'Review weekly priorities' })).toBeVisible()
   for (const name of ['Home', 'Garden club', 'Trip to the coast']) {
     await expect(sidebar(page).getByRole('link', { name: new RegExp(`^${name}\\b`) })).toBeVisible()
   }
@@ -26,5 +27,10 @@ test('the demo account of npm run db:seed shows its made-up projects and tasks',
   const tasks = await Promise.all(
     projects.map(({ id }) => api.listTasks({ view: 'project', projectId: id, status: 'all' })),
   )
-  expect(tasks.flat()).toHaveLength(20)
+  expect(tasks.flat()).toHaveLength(21)
+  expect(tasks.flat().find(({ title }) => title === 'Review weekly priorities')).toMatchObject({
+    recurrence: { kind: 'weekly', weekdays: [1] },
+    subtaskCount: 1,
+    doneSubtaskCount: 0,
+  })
 })

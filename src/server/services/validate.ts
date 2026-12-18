@@ -13,7 +13,7 @@ export function parseInput<S extends z.ZodType>(schema: S, input: unknown): z.ou
 }
 
 /** A row of somebody else is reported exactly as a row that does not exist. */
-export function notFound(what: 'project' | 'task' | 'label'): AppError {
+export function notFound(what: 'project' | 'task' | 'label' | 'subtask'): AppError {
   return new AppError('NOT_FOUND', `That ${what} was not found.`)
 }
 

@@ -7,7 +7,7 @@ import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
 import { closeDatabase, openDatabase } from '../../../src/server/db/connection.ts'
 import { migrateDatabase } from '../../../src/server/db/migrate.ts'
-import { labels, projects, tasks, users } from '../../../src/server/db/schema.ts'
+import { labels, projects, subtasks, tasks, users } from '../../../src/server/db/schema.ts'
 import {
   DEMO_EMAIL,
   DEMO_PASSWORD,
@@ -49,6 +49,8 @@ describe('the demo data', () => {
     expect(all.length).toBeLessThanOrEqual(22)
     expect(db.select().from(labels).all().length).toBeGreaterThanOrEqual(4)
     expect(all.some((task) => task.status === 'done')).toBe(true)
+    expect(all.some((task) => task.recurrence?.kind === 'weekly')).toBe(true)
+    expect(db.select().from(subtasks).all()).toHaveLength(1)
   })
 
   it('has something due before, on and after the given day, so every view shows tasks', async () => {
@@ -77,9 +79,9 @@ describe('the demo data', () => {
     const db = createTestDatabase()
     await seedDemoData(db, today)
     db.delete(users).run()
-    expect([projects, tasks, labels].map((table) => db.select().from(table).all().length)).toEqual([
-      0, 0, 0,
-    ])
+    expect(
+      [projects, tasks, labels, subtasks].map((table) => db.select().from(table).all().length),
+    ).toEqual([0, 0, 0, 0])
   })
 })
 

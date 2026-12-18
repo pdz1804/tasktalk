@@ -18,6 +18,9 @@ export function makeTask(over: Partial<Task> = {}): Task {
     createdAt: stamp,
     updatedAt: stamp,
     labels: [],
+    recurrence: null,
+    subtaskCount: 0,
+    doneSubtaskCount: 0,
     ...over,
   }
 }
