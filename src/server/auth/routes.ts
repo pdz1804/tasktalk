@@ -29,6 +29,7 @@ import {
   purgeExpiredSessions,
   SESSION_LIFETIME_MS,
 } from './sessions.ts'
+import { hashToken } from './tokens.ts'
 
 export const SESSION_COOKIE = 'tasktalk_session'
 export const ATTEMPT_LIMIT = 10
@@ -137,11 +138,16 @@ export function createAuth(
     if (!token || !session) {
       throw new AppError('UNAUTHENTICATED', 'Sign in to continue.')
     }
-    // The browser's own copy of the cookie lasts 30 days from when it was set, so it slides too.
-    if (session.renewed) await setSessionCookie(c, token)
     c.set('userId', session.userId)
-    c.set('sessionId', createHash('sha256').update(token).digest('hex'))
+    c.set('sessionId', hashToken(token))
     await next()
+    // A handler that revokes the current session must be able to clear its cookie without a renewal.
+    if (
+      session.renewed &&
+      !c.res.headers.getSetCookie().some((cookie) => cookie.startsWith(`${SESSION_COOKIE}=`))
+    ) {
+      await setSessionCookie(c, token)
+    }
   }
 
   const routes = new Hono<AuthEnv>()
@@ -205,7 +211,6 @@ export function createAuth(
       // An unknown email still pays for one verification, so the two failures look alike in time.
       const valid = await verifyPassword(row?.passwordHash ?? (await getDummyHash()), password)
       if (!row || !valid) throw new AppError('INVALID_CREDENTIALS', 'Incorrect email or password.')
-      signInFailures.reset(key)
       const token = database.transaction((tx) => {
         // A password change can commit between the verification above and this write. Reading the
         // hash again while holding the write lock prevents that old verification opening a session.
@@ -220,6 +225,7 @@ export function createAuth(
         purgeExpiredSessions(tx, now())
         return createSession(tx, row.id, now())
       }, WRITE_TRANSACTION)
+      signInFailures.reset(key)
       await setSessionCookie(c, token)
       return c.json({ user: { id: row.id, email: row.email } satisfies User })
     })
@@ -351,20 +357,22 @@ export function createAuth(
       const attempt = accountAttempts.hit(userId)
       if (!attempt.allowed) throw tooManyAttempts(c, attempt.retryAfterMs)
       const requested = c.req.param('id')
-      const row = database
-        .select({ id: sessions.id })
-        .from(sessions)
-        .where(
-          and(eq(sessions.userId, userId), gt(sessions.expiresAt, new Date(now()).toISOString())),
-        )
-        .all()
-        .find((session) => publicSessionId(session.id) === requested)
-      if (!row) throw new AppError('NOT_FOUND', 'That session was not found.')
-      database
-        .delete(sessions)
-        .where(and(eq(sessions.id, row.id), eq(sessions.userId, userId)))
-        .run()
-      if (row.id === c.get('sessionId')) deleteCookie(c, SESSION_COOKIE, { path: '/' })
+      const revokedId = database.transaction((tx) => {
+        const row = tx
+          .select({ id: sessions.id })
+          .from(sessions)
+          .where(
+            and(eq(sessions.userId, userId), gt(sessions.expiresAt, new Date(now()).toISOString())),
+          )
+          .all()
+          .find((session) => publicSessionId(session.id) === requested)
+        if (!row) throw new AppError('NOT_FOUND', 'That session was not found.')
+        tx.delete(sessions)
+          .where(and(eq(sessions.id, row.id), eq(sessions.userId, userId)))
+          .run()
+        return row.id
+      }, WRITE_TRANSACTION)
+      if (revokedId === c.get('sessionId')) deleteCookie(c, SESSION_COOKIE, { path: '/' })
       return c.body(null, 204)
     })
 
