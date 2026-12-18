@@ -27,7 +27,14 @@ function keyOf(request: DialogRequest): number {
 function useEscapeForDialogs(): void {
   useEffect(() => {
     const keep = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && dialogBus.get()) event.stopPropagation()
+      const request = dialogBus.get()
+      if (
+        event.key === 'Escape' &&
+        request &&
+        ['task', 'project', 'confirm'].includes(request.kind)
+      ) {
+        event.stopPropagation()
+      }
     }
     document.addEventListener('keydown', keep, true)
     return () => document.removeEventListener('keydown', keep, true)

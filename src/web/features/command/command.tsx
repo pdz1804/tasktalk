@@ -1,212 +1,329 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
+import { Dialog, DialogContent } from '../../components/ui/dialog.tsx'
 import { Button } from '../../components/ui/button.tsx'
+import { api, unwrap } from '../../lib/api.ts'
 import { dialogBus, useDialogRequestOf } from '../../lib/dialog-bus.ts'
+import type { DialogRequest } from '../../lib/dialog-bus.ts'
+import { requestOpenChat } from '../../lib/shell-actions.ts'
+import { useTheme } from '../../theme/theme-provider.tsx'
+import { useLabels, useProjects } from '../tasks/queries.ts'
+import { viewPaths } from '../tasks/views.ts'
+import { showTask } from '../tasks/reveal.ts'
+import { useRegistry } from '../../registry.ts'
 
-function typingTarget(target: EventTarget | null): boolean {
+function visibleListSearch(): HTMLInputElement | null {
   return (
-    target instanceof HTMLElement &&
-    (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+    [
+      ...document.querySelectorAll<HTMLInputElement>(
+        'input[type="search"][aria-label="Search tasks"]',
+      ),
+    ].find((input) => !input.closest('[inert]') && input.getClientRects().length > 0) ?? null
+  )
+}
+
+function localToday(): string {
+  const date = new Date()
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+type Option = { id: string; label: string; detail: string; action: () => void }
+
+function CommandContent({ request }: { request: Extract<DialogRequest, { kind: 'command' }> }) {
+  const navigate = useNavigate()
+  const { choice, setChoice } = useTheme()
+  const projectsQuery = useProjects()
+  const labelsQuery = useLabels()
+  const projects = useMemo(() => projectsQuery.data ?? [], [projectsQuery.data])
+  const labels = useMemo(() => labelsQuery.data ?? [], [labelsQuery.data])
+  const [query, setQuery] = useState('')
+  const [taskResults, setTaskResults] = useState<{ query: string; options: Option[] }>({
+    query: '',
+    options: [],
+  })
+  const [selectedIndex, setSelectedIndex] = useState(0)
+  const close = useCallback(() => dialogBus.close(), [])
+  const input = useRef<HTMLInputElement>(null)
+  const { routes } = useRegistry()
+  const settingsAvailable = routes.some((route) => route.path === '/settings')
+  useEffect(() => {
+    if (!request) return
+    if (request.mode === 'task-search') {
+      const search = visibleListSearch()
+      if (search) {
+        search.focus()
+        dialogBus.close()
+        return
+      }
+    }
+    input.current?.focus()
+  }, [request])
+  useEffect(() => {
+    if (query.trim().length < 1) return
+    let cancelled = false
+    const timer = setTimeout(async () => {
+      try {
+        const rows = await unwrap(
+          await api.api.tasks.$get({
+            query: { q: query.trim(), status: 'all', today: localToday() },
+          }),
+        )
+        if (!cancelled)
+          setTaskResults({
+            query: query.trim(),
+            options: rows.map((task) => ({
+              id: task.id,
+              label: task.title,
+              detail: task.status === 'done' ? 'Completed task' : 'Open task',
+              action: () => {
+                close()
+                showTask(task.id)
+              },
+            })),
+          })
+      } catch {
+        if (!cancelled) setTaskResults({ query: query.trim(), options: [] })
+      }
+    }, 120)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [close, query])
+  const taskOptions = useMemo(
+    () => (taskResults.query === query.trim() ? taskResults.options : []),
+    [query, taskResults],
+  )
+  const options = useMemo<Option[]>(() => {
+    const text = query.trim().toLowerCase()
+    const commands: Option[] = [
+      {
+        id: 'new',
+        label: 'New task',
+        detail: 'Action',
+        action: () => {
+          dialogBus.open({ kind: 'task', mode: 'create' })
+        },
+      },
+      {
+        id: 'inbox',
+        label: 'Inbox',
+        detail: 'View',
+        action: () => {
+          close()
+          void navigate(viewPaths.inbox)
+        },
+      },
+      {
+        id: 'today',
+        label: 'Today',
+        detail: 'View',
+        action: () => {
+          close()
+          void navigate(viewPaths.today)
+        },
+      },
+      {
+        id: 'upcoming',
+        label: 'Upcoming',
+        detail: 'View',
+        action: () => {
+          close()
+          void navigate(viewPaths.upcoming)
+        },
+      },
+      {
+        id: 'theme',
+        label: 'Toggle theme',
+        detail: 'Action',
+        action: () => {
+          setChoice(choice === 'dark' ? 'light' : 'dark')
+          close()
+        },
+      },
+      {
+        id: 'chat',
+        label: 'Open chat',
+        detail: 'Action',
+        action: () => {
+          close()
+          requestOpenChat()
+        },
+      },
+      ...(settingsAvailable
+        ? [
+            {
+              id: 'settings',
+              label: 'Settings',
+              detail: 'View',
+              action: () => {
+                close()
+                void navigate('/settings')
+              },
+            },
+          ]
+        : []),
+    ]
+    const matches = (label: string) => !text || label.toLowerCase().includes(text)
+    return [
+      ...commands.filter((option) => matches(option.label)),
+      ...projects
+        .filter((project) => matches(project.name))
+        .map((project) => ({
+          id: `project:${project.id}`,
+          label: project.name,
+          detail: 'Project',
+          action: () => {
+            close()
+            void navigate(viewPaths.project(project.id))
+          },
+        })),
+      ...labels
+        .filter((label) => matches(label.name))
+        .map((label) => ({
+          id: `label:${label.id}`,
+          label: label.name,
+          detail: 'Label',
+          action: () => {
+            close()
+            void navigate(viewPaths.label(label.id))
+          },
+        })),
+      ...taskOptions,
+    ]
+  }, [choice, close, labels, navigate, projects, query, setChoice, settingsAvailable, taskOptions])
+  const move = (delta: number) => {
+    if (options.length > 0)
+      setSelectedIndex((index) => (index + delta + options.length) % options.length)
+  }
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) close()
+      }}
+    >
+      <DialogContent
+        title={request.mode === 'task-search' ? 'Search tasks' : 'Command palette'}
+        className="max-w-lg"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          input.current?.focus()
+        }}
+      >
+        <input
+          ref={input}
+          role="combobox"
+          aria-label="Search commands and tasks"
+          aria-controls="command-options"
+          aria-expanded="true"
+          aria-autocomplete="list"
+          aria-activedescendant={
+            options[selectedIndex] ? `command-option-${selectedIndex}` : undefined
+          }
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value)
+            setSelectedIndex(0)
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowDown') {
+              event.preventDefault()
+              move(1)
+            }
+            if (event.key === 'ArrowUp') {
+              event.preventDefault()
+              move(-1)
+            }
+            const selected = options[selectedIndex]
+            if (event.key === 'Enter' && selected) {
+              event.preventDefault()
+              selected.action()
+            }
+          }}
+          className="h-10 w-full rounded-control border border-control bg-raised px-3"
+          placeholder="Search commands, projects, labels, tasks"
+        />
+        <p role="status" aria-live="polite" className="sr-only">
+          {options.length ? `${options.length} results` : 'No results'}
+        </p>
+        <ul
+          id="command-options"
+          role="listbox"
+          aria-label="Command results"
+          className="mt-3 max-h-72 overflow-y-auto"
+        >
+          {options.map((option, index) => (
+            <li
+              key={option.id}
+              id={`command-option-${index}`}
+              role="option"
+              aria-label={`${option.label} ${option.detail}`}
+              aria-selected={index === selectedIndex}
+            >
+              <button
+                type="button"
+                className="flex w-full items-center justify-between rounded-control px-3 py-2 text-left hover:bg-hover"
+                onMouseEnter={() => {
+                  setSelectedIndex(index)
+                }}
+                onClick={option.action}
+              >
+                <span>{option.label}</span>
+                <span className="text-xs text-fg-muted">{option.detail}</span>
+              </button>
+            </li>
+          ))}
+          {options.length === 0 && (
+            <li className="p-3 text-fg-muted">No matching commands or tasks.</li>
+          )}
+        </ul>
+      </DialogContent>
+    </Dialog>
   )
 }
 
 function CommandOverlay() {
   const request = useDialogRequestOf('command')
-  const navigate = useNavigate()
-  const input = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    if (!request) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') dialogBus.close()
-    }
-    window.addEventListener('keydown', onKey)
-    if (request.mode === 'task-search') {
-      const search = document.querySelector<HTMLInputElement>(
-        'input[type="search"], input[aria-label*="Search"]',
-      )
-      if (search) {
-        search.focus()
-        dialogBus.close()
-        window.removeEventListener('keydown', onKey)
-        return
-      }
-    }
-    input.current?.focus()
-    return () => window.removeEventListener('keydown', onKey)
-  }, [request])
-  if (!request) return null
-  const close = () => dialogBus.close()
-  const go = (path: string) => {
-    close()
-    void navigate(path)
-  }
-  return (
-    <div
-      className="fixed inset-0 z-[80] grid place-items-start bg-scrim p-4 pt-[15vh]"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) close()
-      }}
-    >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="command-title"
-        className="mx-auto w-full max-w-lg rounded-panel border border-line bg-raised p-4 shadow-paper"
-      >
-        <h2 id="command-title" className="font-display text-xl">
-          {request.mode === 'task-search' ? 'Search tasks' : 'Command palette'}
-        </h2>
-        <input
-          ref={input}
-          aria-label="Search commands and tasks"
-          placeholder="Search tasks and commands"
-          className="mt-3 w-full rounded-control border border-line bg-canvas px-3 py-2"
-          onChange={(event) => {
-            if (request.mode === 'task-search')
-              void navigate(`/inbox?q=${encodeURIComponent(event.target.value)}`)
-          }}
-        />
-        <div className="mt-3 grid gap-1">
-          <Button
-            variant="ghost"
-            className="justify-start"
-            onClick={() => {
-              close()
-              dialogBus.open({ kind: 'task', mode: 'create' })
-            }}
-          >
-            New task
-          </Button>
-          <Button variant="ghost" className="justify-start" onClick={() => go('/inbox')}>
-            Inbox
-          </Button>
-          <Button variant="ghost" className="justify-start" onClick={() => go('/today')}>
-            Today
-          </Button>
-          <Button variant="ghost" className="justify-start" onClick={() => go('/upcoming')}>
-            Upcoming
-          </Button>
-          <Button
-            variant="ghost"
-            className="justify-start"
-            onClick={() => {
-              close()
-              document.documentElement.classList.toggle('dark')
-            }}
-          >
-            Toggle theme
-          </Button>
-          <Button
-            variant="ghost"
-            className="justify-start"
-            onClick={() => dialogBus.open({ kind: 'open-chat' })}
-          >
-            Open chat
-          </Button>
-          <Button variant="ghost" className="justify-start" onClick={() => go('/settings')}>
-            Settings
-          </Button>
-        </div>
-      </section>
-    </div>
-  )
+  return request ? <CommandContent key={request.mode ?? 'all'} request={request} /> : null
 }
 
 function ShortcutHelp() {
   const request = useDialogRequestOf('shortcut-help')
-  if (!request) return null
   return (
-    <div
-      className="fixed inset-0 z-[80] grid place-items-center bg-scrim p-4"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) dialogBus.close()
+    <Dialog
+      open={Boolean(request)}
+      onOpenChange={(open) => {
+        if (!open) dialogBus.close()
       }}
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="shortcut-title"
-        className="w-full max-w-md rounded-panel border border-line bg-raised p-5 shadow-paper"
-      >
-        <h2 id="shortcut-title" className="font-display text-xl">
-          Keyboard shortcuts
-        </h2>
-        <ul className="mt-3 space-y-2">
-          <li>Ctrl/Cmd+K — command palette</li>
-          <li>n — new task</li>
-          <li>/ — search tasks</li>
-          <li>g then i, t or u — Inbox, Today or Upcoming</li>
-          <li>? — shortcut help</li>
-        </ul>
-        <Button className="mt-4" onClick={() => dialogBus.close()}>
-          Close
-        </Button>
-      </section>
-    </div>
+      {request && (
+        <DialogContent
+          title="Keyboard shortcuts"
+          onOpenAutoFocus={(event) => {
+            event.preventDefault()
+            document.getElementById('shortcut-close')?.focus()
+          }}
+        >
+          <ul className="space-y-2">
+            <li>Ctrl/Cmd+K — command palette</li>
+            <li>n — new task</li>
+            <li>/ — search tasks</li>
+            <li>g then i, t or u — Inbox, Today or Upcoming</li>
+            <li>? — shortcut help</li>
+          </ul>
+          <Button id="shortcut-close" className="mt-4" onClick={() => dialogBus.close()}>
+            Close
+          </Button>
+        </DialogContent>
+      )}
+    </Dialog>
   )
-}
-
-function Shortcuts() {
-  const navigate = useNavigate()
-  useEffect(() => {
-    let goPending = false
-    let timer: ReturnType<typeof setTimeout>
-    const onKey = (event: KeyboardEvent) => {
-      if (dialogBus.get() || typingTarget(event.target)) return
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault()
-        dialogBus.open({ kind: 'command' })
-        return
-      }
-      if (event.altKey || event.ctrlKey || event.metaKey) return
-      if (goPending) {
-        clearTimeout(timer)
-        goPending = false
-        const paths: Record<string, string> = { i: '/inbox', t: '/today', u: '/upcoming' }
-        const path = paths[event.key]
-        if (path) {
-          event.preventDefault()
-          void navigate(path)
-        }
-        return
-      }
-      if (event.key.toLowerCase() === 'g') {
-        goPending = true
-        timer = setTimeout(() => {
-          goPending = false
-        }, 1000)
-        return
-      }
-      if (event.key.toLowerCase() === 'n') {
-        event.preventDefault()
-        dialogBus.open({ kind: 'task', mode: 'create' })
-      }
-      if (event.key === '/') {
-        event.preventDefault()
-        const search = document.querySelector<HTMLInputElement>(
-          'input[type="search"], input[aria-label*="Search"]',
-        )
-        if (search) search.focus()
-        else dialogBus.open({ kind: 'command', mode: 'task-search' })
-      }
-      if (event.key === '?') {
-        event.preventDefault()
-        dialogBus.open({ kind: 'shortcut-help' })
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('keydown', onKey)
-      clearTimeout(timer)
-    }
-  }, [navigate])
-  return null
 }
 
 export function CommandFeature() {
   return (
     <>
-      <Shortcuts />
       <CommandOverlay />
       <ShortcutHelp />
     </>
