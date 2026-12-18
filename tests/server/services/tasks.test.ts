@@ -5,6 +5,7 @@ import { listLabels } from '../../../src/server/services/labels.ts'
 import { createProject, deleteProject } from '../../../src/server/services/projects.ts'
 import {
   completeTask,
+  bulkUpdateTasks,
   createSubtask,
   createTask,
   deleteSubtask,
@@ -52,6 +53,40 @@ describe('task checklist items', () => {
   it('does not reveal a foreign task', () => {
     const task = createTask(db, ann.id, { title: 'Private' })
     expect(() => createSubtask(db, bob.id, task.id, { title: 'Secret' })).toThrow()
+  })
+})
+
+describe('bulk task changes', () => {
+  it('updates a selected set atomically across supported actions', () => {
+    const one = createTask(db, ann.id, { title: 'One' })
+    const two = createTask(db, ann.id, { title: 'Two' })
+    const project = createProject(db, ann.id, { name: 'Target' })
+    bulkUpdateTasks(db, ann.id, { action: 'setPriority', taskIds: [one.id, two.id], priority: 'urgent' })
+    expect(listTasks(db, ann.id, { today, status: 'all' }).map((task) => task.priority)).toEqual(['urgent', 'urgent'])
+    bulkUpdateTasks(db, ann.id, { action: 'move', taskIds: [one.id, two.id], projectId: project.id })
+    bulkUpdateTasks(db, ann.id, { action: 'setDueDate', taskIds: [one.id, two.id], dueDate: today })
+    bulkUpdateTasks(db, ann.id, { action: 'complete', taskIds: [one.id, two.id] })
+    expect([getTask(db, ann.id, one.id).status, getTask(db, ann.id, two.id).status]).toEqual(['done', 'done'])
+    bulkUpdateTasks(db, ann.id, { action: 'reopen', taskIds: [one.id, two.id] })
+    expect(getTask(db, ann.id, one.id).status).toBe('open')
+    bulkUpdateTasks(db, ann.id, { action: 'delete', taskIds: [one.id, two.id] })
+    expect(() => getTask(db, ann.id, one.id)).toThrow()
+  })
+
+  it('rejects duplicate ids and a mixed foreign selection without modifying rows', () => {
+    const owned = createTask(db, ann.id, { title: 'Owned' })
+    const foreign = createTask(db, bob.id, { title: 'Foreign' })
+    expectRefused(db, 'VALIDATION_ERROR', () => bulkUpdateTasks(db, ann.id, { action: 'delete', taskIds: [owned.id, owned.id] }))
+    expectRefused(db, 'NOT_FOUND', () => bulkUpdateTasks(db, ann.id, { action: 'delete', taskIds: [owned.id, foreign.id] }))
+    expect(getTask(db, ann.id, owned.id).title).toBe('Owned')
+  })
+
+  it('refuses a foreign target project and clears recurrence when the date is cleared', () => {
+    const task = createTask(db, ann.id, { title: 'Repeat', dueDate: today, recurrence: { kind: 'daily' } })
+    const foreignProject = createProject(db, bob.id, { name: 'Private' })
+    expectRefused(db, 'NOT_FOUND', () => bulkUpdateTasks(db, ann.id, { action: 'move', taskIds: [task.id], projectId: foreignProject.id }))
+    bulkUpdateTasks(db, ann.id, { action: 'setDueDate', taskIds: [task.id], dueDate: null })
+    expect(getTask(db, ann.id, task.id).recurrence).toBeNull()
   })
 })
 

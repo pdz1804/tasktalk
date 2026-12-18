@@ -6,10 +6,12 @@ import { recurrenceRuleSchema } from '../../shared/recurrence.ts'
 import { createSubtaskInputSchema, updateSubtaskInputSchema, type Subtask } from '../../shared/subtasks.ts'
 import {
   createTaskInputSchema,
+  bulkTaskInputSchema,
   listTasksQuerySchema,
   taskCountsQuerySchema,
   updateTaskInputSchema,
   type CreateTaskInput,
+  type BulkTaskInput,
   type ListTasksQuery,
   type Task,
   type TaskCounts,
@@ -217,25 +219,58 @@ function setStatus(db: Database, userId: string, taskId: string, done: boolean):
 /** Completes a task; a task that is already done is returned unchanged. */
 export function completeTask(db: Database, userId: string, taskId: string): Task {
   return db.transaction((tx) => {
-    const original = loadTask(tx, userId, taskId)
-    const row = tx.select().from(tasks).where(eq(tasks.id, taskId)).get()
-    if (!row || row.status === 'done') return original
-    const rule = row.recurrence ? recurrenceRuleSchema.parse(JSON.parse(row.recurrence)) : null
-    const next = rule && row.dueDate && !row.recurrenceAdvanced ? nextRecurrenceDate(row.dueDate, rule) : null
-    const stamp = now()
-    if (next) {
-      const total = tx.select({ value: count() }).from(tasks).where(eq(tasks.userId, userId)).get()?.value ?? 0
-      if (total >= limits.tasksPerUser) throw new AppError('LIMIT_REACHED', `You can have at most ${limits.tasksPerUser} tasks.`)
-    }
-    tx.update(tasks).set({ status: 'done', completedAt: stamp, recurrenceAdvanced: Boolean(rule), updatedAt: stamp }).where(eq(tasks.id, taskId)).run()
-    if (next) {
-      const successor = tx.insert(tasks).values({ userId, projectId: row.projectId, title: row.title, notes: row.notes, dueDate: next, priority: row.priority, recurrence: row.recurrence }).returning().get()
-      const oldSubtasks = tx.select().from(subtasks).where(eq(subtasks.taskId, taskId)).orderBy(asc(subtasks.position)).all()
-      if (oldSubtasks.length) tx.insert(subtasks).values(oldSubtasks.map((item, index) => ({ taskId: successor.id, title: item.title, done: false, position: index + 1 }))).run()
-      const labelIds = tx.select({ id: taskLabels.labelId }).from(taskLabels).where(eq(taskLabels.taskId, taskId)).all()
-      if (labelIds.length) tx.insert(taskLabels).values(labelIds.map(({ id }) => ({ taskId: successor.id, labelId: id }))).run()
-    }
+    completeInTransaction(tx, userId, taskId)
     return loadTask(tx, userId, taskId)
+  }, WRITE_TRANSACTION)
+}
+
+function completeInTransaction(tx: Db, userId: string, taskId: string): void {
+  const row = tx.select().from(tasks).where(and(eq(tasks.id, taskId), eq(tasks.userId, userId))).get()
+  if (!row) throw notFound('task')
+  if (row.status === 'done') return
+  const rule = row.recurrence ? recurrenceRuleSchema.parse(JSON.parse(row.recurrence)) : null
+  const next = rule && row.dueDate && !row.recurrenceAdvanced ? nextRecurrenceDate(row.dueDate, rule) : null
+  const stamp = now()
+  if (next) {
+    const total = tx.select({ value: count() }).from(tasks).where(eq(tasks.userId, userId)).get()?.value ?? 0
+    if (total >= limits.tasksPerUser) throw new AppError('LIMIT_REACHED', `You can have at most ${limits.tasksPerUser} tasks.`)
+  }
+  tx.update(tasks).set({ status: 'done', completedAt: stamp, recurrenceAdvanced: Boolean(rule), updatedAt: stamp }).where(eq(tasks.id, taskId)).run()
+  if (!next) return
+  const successor = tx.insert(tasks).values({ userId, projectId: row.projectId, title: row.title, notes: row.notes, dueDate: next, priority: row.priority, recurrence: row.recurrence }).returning().get()
+  const oldSubtasks = tx.select().from(subtasks).where(eq(subtasks.taskId, taskId)).orderBy(asc(subtasks.position)).all()
+  if (oldSubtasks.length) tx.insert(subtasks).values(oldSubtasks.map((item, index) => ({ taskId: successor.id, title: item.title, done: false, position: index + 1 }))).run()
+  const labelIds = tx.select({ id: taskLabels.labelId }).from(taskLabels).where(eq(taskLabels.taskId, taskId)).all()
+  if (labelIds.length) tx.insert(taskLabels).values(labelIds.map(({ id }) => ({ taskId: successor.id, labelId: id }))).run()
+}
+
+export function bulkUpdateTasks(db: Database, userId: string, input: BulkTaskInput): void {
+  const data = parseInput(bulkTaskInputSchema, input)
+  db.transaction((tx) => {
+    const owned = tx.select({ id: tasks.id }).from(tasks).where(and(eq(tasks.userId, userId), inArray(tasks.id, data.taskIds))).all()
+    if (owned.length !== data.taskIds.length) throw notFound('task')
+    const stamp = now()
+    if (data.action === 'move') requireProject(tx, userId, data.projectId)
+    if (data.action === 'complete') {
+      for (const taskId of data.taskIds) completeInTransaction(tx, userId, taskId)
+      return
+    }
+    if (data.action === 'reopen') {
+      tx.update(tasks).set({ status: 'open', completedAt: null, updatedAt: stamp }).where(inArray(tasks.id, data.taskIds)).run()
+      return
+    }
+    if (data.action === 'delete') {
+      tx.delete(tasks).where(inArray(tasks.id, data.taskIds)).run()
+      return
+    }
+    const patch: Partial<typeof tasks.$inferInsert> = { updatedAt: stamp }
+    if (data.action === 'move') patch.projectId = data.projectId
+    if (data.action === 'setPriority') patch.priority = data.priority
+    if (data.action === 'setDueDate') {
+      patch.dueDate = data.dueDate
+      if (data.dueDate === null) patch.recurrence = null
+    }
+    tx.update(tasks).set(patch).where(inArray(tasks.id, data.taskIds)).run()
   }, WRITE_TRANSACTION)
 }
 
