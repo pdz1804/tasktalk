@@ -3,7 +3,11 @@ import { AppError } from '../../shared/errors.ts'
 import { limits } from '../../shared/limits.ts'
 import { nextRecurrenceDate } from '../../shared/dates.ts'
 import { recurrenceRuleSchema } from '../../shared/recurrence.ts'
-import { createSubtaskInputSchema, updateSubtaskInputSchema, type Subtask } from '../../shared/subtasks.ts'
+import {
+  createSubtaskInputSchema,
+  updateSubtaskInputSchema,
+  type Subtask,
+} from '../../shared/subtasks.ts'
 import {
   createTaskInputSchema,
   bulkTaskInputSchema,
@@ -44,8 +48,15 @@ const toTask = (db: Db, row: TaskRow, projectName: string, labelNames: string[])
   updatedAt: row.updatedAt,
   labels: labelNames,
   recurrence: row.recurrence ? recurrenceRuleSchema.parse(JSON.parse(row.recurrence)) : null,
-  subtaskCount: db.select({ value: count() }).from(subtasks).where(eq(subtasks.taskId, row.id)).get()?.value ?? 0,
-  doneSubtaskCount: db.select({ value: count() }).from(subtasks).where(and(eq(subtasks.taskId, row.id), eq(subtasks.done, true))).get()?.value ?? 0,
+  subtaskCount:
+    db.select({ value: count() }).from(subtasks).where(eq(subtasks.taskId, row.id)).get()?.value ??
+    0,
+  doneSubtaskCount:
+    db
+      .select({ value: count() })
+      .from(subtasks)
+      .where(and(eq(subtasks.taskId, row.id), eq(subtasks.done, true)))
+      .get()?.value ?? 0,
 })
 
 /** Label names per task id, alphabetical, for the given tasks. */
@@ -107,39 +118,96 @@ function toSubtask(row: typeof subtasks.$inferSelect): Subtask {
 
 export function listSubtasks(db: Database, userId: string, taskId: string): Subtask[] {
   loadTask(db, userId, taskId)
-  return db.select().from(subtasks).where(eq(subtasks.taskId, taskId)).orderBy(asc(subtasks.position)).all().map(toSubtask)
+  return db
+    .select()
+    .from(subtasks)
+    .where(eq(subtasks.taskId, taskId))
+    .orderBy(asc(subtasks.position))
+    .all()
+    .map(toSubtask)
 }
 
-export function createSubtask(db: Database, userId: string, taskId: string, input: unknown): Subtask {
+export function createSubtask(
+  db: Database,
+  userId: string,
+  taskId: string,
+  input: unknown,
+): Subtask {
   const data = parseInput(createSubtaskInputSchema, input)
   return db.transaction((tx) => {
     loadTask(tx, userId, taskId)
-    const current = tx.select().from(subtasks).where(eq(subtasks.taskId, taskId)).orderBy(asc(subtasks.position)).all()
-    if (current.length >= limits.subtasksPerTask) throw new AppError('LIMIT_REACHED', `A task can have at most ${limits.subtasksPerTask} checklist items.`)
-    const row = tx.insert(subtasks).values({ taskId, title: data.title, position: (current.at(-1)?.position ?? 0) + 1 }).returning().get()
+    const current = tx
+      .select()
+      .from(subtasks)
+      .where(eq(subtasks.taskId, taskId))
+      .orderBy(asc(subtasks.position))
+      .all()
+    if (current.length >= limits.subtasksPerTask)
+      throw new AppError(
+        'LIMIT_REACHED',
+        `A task can have at most ${limits.subtasksPerTask} checklist items.`,
+      )
+    const row = tx
+      .insert(subtasks)
+      .values({ taskId, title: data.title, position: (current.at(-1)?.position ?? 0) + 1 })
+      .returning()
+      .get()
     return toSubtask(row)
   }, WRITE_TRANSACTION)
 }
 
-export function updateSubtask(db: Database, userId: string, taskId: string, subtaskId: string, input: unknown): Subtask {
+export function updateSubtask(
+  db: Database,
+  userId: string,
+  taskId: string,
+  subtaskId: string,
+  input: unknown,
+): Subtask {
   const data = parseInput(updateSubtaskInputSchema, input)
   return db.transaction((tx) => {
     loadTask(tx, userId, taskId)
-    const changed = tx.update(subtasks).set(data).where(and(eq(subtasks.id, subtaskId), eq(subtasks.taskId, taskId))).returning().get()
+    const changed = tx
+      .update(subtasks)
+      .set(data)
+      .where(and(eq(subtasks.id, subtaskId), eq(subtasks.taskId, taskId)))
+      .returning()
+      .get()
     if (!changed) throw notFound('subtask')
     return toSubtask(changed)
   }, WRITE_TRANSACTION)
 }
 
-export function deleteSubtask(db: Database, userId: string, taskId: string, subtaskId: string): void {
+export function deleteSubtask(
+  db: Database,
+  userId: string,
+  taskId: string,
+  subtaskId: string,
+): void {
   db.transaction((tx) => {
     loadTask(tx, userId, taskId)
-    const removed = tx.delete(subtasks).where(and(eq(subtasks.id, subtaskId), eq(subtasks.taskId, taskId))).returning().get()
+    const removed = tx
+      .delete(subtasks)
+      .where(and(eq(subtasks.id, subtaskId), eq(subtasks.taskId, taskId)))
+      .returning()
+      .get()
     if (!removed) throw notFound('subtask')
-    const remaining = tx.select().from(subtasks).where(eq(subtasks.taskId, taskId)).orderBy(asc(subtasks.position)).all()
+    const remaining = tx
+      .select()
+      .from(subtasks)
+      .where(eq(subtasks.taskId, taskId))
+      .orderBy(asc(subtasks.position))
+      .all()
     const offset = remaining.reduce((maximum, row) => Math.max(maximum, row.position), 0)
-    for (let index = 0; index < remaining.length; index += 1) tx.update(subtasks).set({ position: offset + index + 1 }).where(eq(subtasks.id, remaining[index]!.id)).run()
-    for (let index = 0; index < remaining.length; index += 1) tx.update(subtasks).set({ position: index + 1 }).where(eq(subtasks.id, remaining[index]!.id)).run()
+    for (let index = 0; index < remaining.length; index += 1)
+      tx.update(subtasks)
+        .set({ position: offset + index + 1 })
+        .where(eq(subtasks.id, remaining[index]!.id))
+        .run()
+    for (let index = 0; index < remaining.length; index += 1)
+      tx.update(subtasks)
+        .set({ position: index + 1 })
+        .where(eq(subtasks.id, remaining[index]!.id))
+        .run()
   }, WRITE_TRANSACTION)
 }
 
@@ -185,7 +253,8 @@ export function updateTask(
     if (data.title !== undefined) patch.title = data.title
     if (data.notes !== undefined) patch.notes = emptyToNull(data.notes)
     if (data.dueDate !== undefined) patch.dueDate = data.dueDate
-    if (data.recurrence !== undefined) patch.recurrence = data.recurrence ? JSON.stringify(data.recurrence) : null
+    if (data.recurrence !== undefined)
+      patch.recurrence = data.recurrence ? JSON.stringify(data.recurrence) : null
     else if (data.dueDate === null) patch.recurrence = null
     if (data.priority !== undefined) patch.priority = data.priority
     if (data.projectId !== undefined)
@@ -225,29 +294,82 @@ export function completeTask(db: Database, userId: string, taskId: string): Task
 }
 
 function completeInTransaction(tx: Db, userId: string, taskId: string): void {
-  const row = tx.select().from(tasks).where(and(eq(tasks.id, taskId), eq(tasks.userId, userId))).get()
+  const row = tx
+    .select()
+    .from(tasks)
+    .where(and(eq(tasks.id, taskId), eq(tasks.userId, userId)))
+    .get()
   if (!row) throw notFound('task')
   if (row.status === 'done') return
   const rule = row.recurrence ? recurrenceRuleSchema.parse(JSON.parse(row.recurrence)) : null
-  const next = rule && row.dueDate && !row.recurrenceAdvanced ? nextRecurrenceDate(row.dueDate, rule) : null
+  const next =
+    rule && row.dueDate && !row.recurrenceAdvanced ? nextRecurrenceDate(row.dueDate, rule) : null
   const stamp = now()
   if (next) {
-    const total = tx.select({ value: count() }).from(tasks).where(eq(tasks.userId, userId)).get()?.value ?? 0
-    if (total >= limits.tasksPerUser) throw new AppError('LIMIT_REACHED', `You can have at most ${limits.tasksPerUser} tasks.`)
+    const total =
+      tx.select({ value: count() }).from(tasks).where(eq(tasks.userId, userId)).get()?.value ?? 0
+    if (total >= limits.tasksPerUser)
+      throw new AppError('LIMIT_REACHED', `You can have at most ${limits.tasksPerUser} tasks.`)
   }
-  tx.update(tasks).set({ status: 'done', completedAt: stamp, recurrenceAdvanced: Boolean(rule), updatedAt: stamp }).where(eq(tasks.id, taskId)).run()
+  tx.update(tasks)
+    .set({
+      status: 'done',
+      completedAt: stamp,
+      recurrenceAdvanced: Boolean(rule),
+      updatedAt: stamp,
+    })
+    .where(eq(tasks.id, taskId))
+    .run()
   if (!next) return
-  const successor = tx.insert(tasks).values({ userId, projectId: row.projectId, title: row.title, notes: row.notes, dueDate: next, priority: row.priority, recurrence: row.recurrence }).returning().get()
-  const oldSubtasks = tx.select().from(subtasks).where(eq(subtasks.taskId, taskId)).orderBy(asc(subtasks.position)).all()
-  if (oldSubtasks.length) tx.insert(subtasks).values(oldSubtasks.map((item, index) => ({ taskId: successor.id, title: item.title, done: false, position: index + 1 }))).run()
-  const labelIds = tx.select({ id: taskLabels.labelId }).from(taskLabels).where(eq(taskLabels.taskId, taskId)).all()
-  if (labelIds.length) tx.insert(taskLabels).values(labelIds.map(({ id }) => ({ taskId: successor.id, labelId: id }))).run()
+  const successor = tx
+    .insert(tasks)
+    .values({
+      userId,
+      projectId: row.projectId,
+      title: row.title,
+      notes: row.notes,
+      dueDate: next,
+      priority: row.priority,
+      recurrence: row.recurrence,
+    })
+    .returning()
+    .get()
+  const oldSubtasks = tx
+    .select()
+    .from(subtasks)
+    .where(eq(subtasks.taskId, taskId))
+    .orderBy(asc(subtasks.position))
+    .all()
+  if (oldSubtasks.length)
+    tx.insert(subtasks)
+      .values(
+        oldSubtasks.map((item, index) => ({
+          taskId: successor.id,
+          title: item.title,
+          done: false,
+          position: index + 1,
+        })),
+      )
+      .run()
+  const labelIds = tx
+    .select({ id: taskLabels.labelId })
+    .from(taskLabels)
+    .where(eq(taskLabels.taskId, taskId))
+    .all()
+  if (labelIds.length)
+    tx.insert(taskLabels)
+      .values(labelIds.map(({ id }) => ({ taskId: successor.id, labelId: id })))
+      .run()
 }
 
 export function bulkUpdateTasks(db: Database, userId: string, input: BulkTaskInput): void {
   const data = parseInput(bulkTaskInputSchema, input)
   db.transaction((tx) => {
-    const owned = tx.select({ id: tasks.id }).from(tasks).where(and(eq(tasks.userId, userId), inArray(tasks.id, data.taskIds))).all()
+    const owned = tx
+      .select({ id: tasks.id })
+      .from(tasks)
+      .where(and(eq(tasks.userId, userId), inArray(tasks.id, data.taskIds)))
+      .all()
     if (owned.length !== data.taskIds.length) throw notFound('task')
     const stamp = now()
     if (data.action === 'move') requireProject(tx, userId, data.projectId)
@@ -256,7 +378,10 @@ export function bulkUpdateTasks(db: Database, userId: string, input: BulkTaskInp
       return
     }
     if (data.action === 'reopen') {
-      tx.update(tasks).set({ status: 'open', completedAt: null, updatedAt: stamp }).where(inArray(tasks.id, data.taskIds)).run()
+      tx.update(tasks)
+        .set({ status: 'open', completedAt: null, updatedAt: stamp })
+        .where(inArray(tasks.id, data.taskIds))
+        .run()
       return
     }
     if (data.action === 'delete') {
@@ -368,7 +493,20 @@ export function taskCounts(db: Database, userId: string, input: TaskCountsQuery)
     .innerJoin(projects, eq(projects.id, tasks.projectId))
     .where(and(eq(tasks.userId, userId), eq(tasks.status, 'open')))
     .get()
-  const completed = db.select({ completedAt: tasks.completedAt }).from(tasks).where(and(eq(tasks.userId, userId), eq(tasks.status, 'done'))).all()
-  const doneToday = completed.filter(({ completedAt }) => completedAt !== null && new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(completedAt)) === today).length
+  const completed = db
+    .select({ completedAt: tasks.completedAt })
+    .from(tasks)
+    .where(and(eq(tasks.userId, userId), eq(tasks.status, 'done')))
+    .all()
+  const doneToday = completed.filter(
+    ({ completedAt }) =>
+      completedAt !== null &&
+      new Intl.DateTimeFormat('en-CA', {
+        timeZone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date(completedAt)) === today,
+  ).length
   return { inbox: row?.inbox ?? 0, today: row?.today ?? 0, upcoming: row?.upcoming ?? 0, doneToday }
 }
