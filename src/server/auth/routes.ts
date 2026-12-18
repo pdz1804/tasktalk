@@ -144,6 +144,8 @@ export function createAuth(
     // A handler that revokes the current session must be able to clear its cookie without a renewal.
     if (
       session.renewed &&
+      !c.error &&
+      c.res.status !== 401 &&
       !c.res.headers.getSetCookie().some((cookie) => cookie.startsWith(`${SESSION_COOKIE}=`))
     ) {
       await setSessionCookie(c, token)
@@ -257,12 +259,9 @@ export function createAuth(
         .from(users)
         .where(eq(users.id, userId))
         .get()
-      const valid = await verifyPassword(
-        current?.passwordHash ?? (await getDummyHash()),
-        currentPassword,
-      )
-      if (!current || !valid) throw new AppError('INVALID_CREDENTIALS', 'Incorrect password.')
-      const passwordHash = await hashPassword(newPassword)
+      if (!current) throw new AppError('UNAUTHENTICATED', 'Sign in to continue.')
+      const valid = await verifyPassword(current.passwordHash, currentPassword)
+      const passwordHash = valid ? await hashPassword(newPassword) : undefined
       database.transaction((tx) => {
         const live = tx
           .select({ passwordHash: users.passwordHash })
@@ -276,7 +275,8 @@ export function createAuth(
             ),
           )
           .get()
-        if (!live || live.passwordHash !== current.passwordHash) {
+        if (!live) throw new AppError('UNAUTHENTICATED', 'Sign in to continue.')
+        if (!passwordHash || live.passwordHash !== current.passwordHash) {
           throw new AppError('INVALID_CREDENTIALS', 'Incorrect password.')
         }
         tx.update(users).set({ passwordHash }).where(eq(users.id, userId)).run()
@@ -303,7 +303,6 @@ export function createAuth(
         })
       }
       const valid = await verifyPassword(user.passwordHash, currentPassword)
-      if (!valid) throw new AppError('INVALID_CREDENTIALS', 'Incorrect password.')
       database.transaction((tx) => {
         const live = tx
           .select({ email: users.email, passwordHash: users.passwordHash })
@@ -317,7 +316,8 @@ export function createAuth(
             ),
           )
           .get()
-        if (!live || live.email !== user.email || live.passwordHash !== user.passwordHash) {
+        if (!live) throw new AppError('UNAUTHENTICATED', 'Sign in to continue.')
+        if (!valid || live.email !== user.email || live.passwordHash !== user.passwordHash) {
           throw new AppError('INVALID_CREDENTIALS', 'Incorrect password.')
         }
         tx.delete(tasks).where(eq(tasks.userId, userId)).run()
