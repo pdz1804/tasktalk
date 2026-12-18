@@ -74,7 +74,7 @@ describe('the fold function', () => {
 })
 
 describe('migrations', () => {
-  it('build the six tables on an empty database', () => {
+  it('builds the seven tables on an empty database', () => {
     const database = openDatabase(':memory:')
     migrateDatabase(database)
     const names = database.$client
@@ -84,7 +84,7 @@ describe('migrations', () => {
       .all()
       .map((row) => (row as { name: string }).name)
       .sort()
-    expect(names).toEqual(['labels', 'projects', 'sessions', 'task_labels', 'tasks', 'users'])
+    expect(names).toEqual(['labels', 'projects', 'sessions', 'subtasks', 'task_labels', 'tasks', 'users'])
   })
 
   it('can run twice: the second run changes nothing', () => {
