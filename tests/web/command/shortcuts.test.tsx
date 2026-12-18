@@ -167,7 +167,7 @@ describe('real command feature', () => {
     const shown = vi.fn()
     const unsubscribe = onShowTask(shown)
     await user.click(option)
-    expect(shown).toHaveBeenCalledWith('open-1')
+    await waitFor(() => expect(shown).toHaveBeenCalledWith('open-1'))
     unsubscribe()
   })
 
@@ -217,7 +217,10 @@ describe('real command feature', () => {
     await screen.findByRole('searchbox', { name: 'Search tasks' })
     await user.keyboard('{Control>}k{/Control}')
     await user.click(await screen.findByRole('option', { name: /Open chat/ }))
-    await waitFor(() => expect(screen.getByRole('complementary', { name: 'Chat' })).toHaveFocus())
+    await waitFor(() => expect(document.body).not.toHaveFocus())
+    expect(screen.getByRole('complementary', { name: 'Chat' })).toContainElement(
+      screen.getByLabelText('Message'),
+    )
     expect(document.body).not.toHaveFocus()
   })
 

@@ -43,7 +43,6 @@ function CommandContent({ request }: { request: Extract<DialogRequest, { kind: '
     options: [],
   })
   const [selectedIndex, setSelectedIndex] = useState(0)
-  const [afterClose, setAfterClose] = useState<(() => void) | null>(null)
   const close = useCallback(() => dialogBus.close(), [])
   const input = useRef<HTMLInputElement>(null)
   const { routes } = useRegistry()
@@ -82,8 +81,8 @@ function CommandContent({ request }: { request: Extract<DialogRequest, { kind: '
               label: task.title,
               detail: task.status === 'done' ? 'Completed task' : 'Open task',
               action: () => {
-                setAfterClose(() => () => showTask(task.id))
                 close()
+                setTimeout(() => showTask(task.id), 0)
               },
             })),
           })
@@ -152,8 +151,8 @@ function CommandContent({ request }: { request: Extract<DialogRequest, { kind: '
         label: 'Open chat',
         detail: 'Action',
         action: () => {
-          setAfterClose(() => requestOpenChat)
           close()
+          setTimeout(requestOpenChat, 0)
         },
       },
       ...(settingsAvailable
@@ -233,14 +232,6 @@ function CommandContent({ request }: { request: Extract<DialogRequest, { kind: '
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           input.current?.focus()
-        }}
-        onCloseAutoFocus={(event) => {
-          if (afterClose) {
-            event.preventDefault()
-            const action = afterClose
-            setAfterClose(null)
-            action()
-          }
         }}
       >
         <input
