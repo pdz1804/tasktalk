@@ -16,7 +16,7 @@ export function server(tasks: () => Task[], extra: Handlers = {}) {
     'GET /api/me': signedIn(),
     'GET /api/projects': () => Response.json(projects),
     'GET /api/labels': () => Response.json(labels),
-    'GET /api/tasks/counts': () => Response.json({ inbox: 2, today: 1, upcoming: 4 }),
+    'GET /api/tasks/counts': () => Response.json({ inbox: 2, today: 1, upcoming: 4, doneToday: 0 }),
     'GET /api/tasks': ({ url }) => {
       queries.push(url.searchParams)
       return Response.json(tasks())

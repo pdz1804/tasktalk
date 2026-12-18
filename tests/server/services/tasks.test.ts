@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { eq } from 'drizzle-orm'
 import { tasks } from '../../../src/server/db/schema.ts'
 import { listLabels } from '../../../src/server/services/labels.ts'
 import { createProject, deleteProject } from '../../../src/server/services/projects.ts'
@@ -437,6 +438,13 @@ describe('counts for the sidebar', () => {
     expect(taskCounts(db, ann.id, { today })).toEqual({ inbox: 0, today: 0, upcoming: 0, doneToday: 0 })
     expectRefused(db, 'VALIDATION_ERROR', () => taskCounts(db, ann.id, {} as never))
     expectRefused(db, 'VALIDATION_ERROR', () => taskCounts(db, ann.id, { today: 'soon' }))
+  })
+
+  it('counts completions on the requested browser day across a DST boundary', () => {
+    const task = createTask(db, ann.id, { title: 'Completed without a due date' })
+    db.update(tasks).set({ status: 'done', completedAt: '2026-03-08T04:30:00.000Z' }).where(eq(tasks.id, task.id)).run()
+    expect(taskCounts(db, ann.id, { today: '2026-03-07', timeZone: 'America/New_York' }).doneToday).toBe(1)
+    expect(taskCounts(db, ann.id, { today: '2026-03-07', timeZone: 'UTC' }).doneToday).toBe(0)
   })
 })
 

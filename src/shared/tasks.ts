@@ -123,6 +123,9 @@ export const taskSchema = z.object({
   priority: prioritySchema,
   status: z.enum(taskStatuses),
   completedAt: z.string().nullable(),
+  recurrence: recurrenceRuleSchema.nullable(),
+  subtaskCount: z.number().int().min(0),
+  doneSubtaskCount: z.number().int().min(0),
   createdAt: z.string(),
   updatedAt: z.string(),
   /** Label names in alphabetical order. */
@@ -182,5 +185,6 @@ export const taskCountsSchema = z.object({
   inbox: z.number().int().min(0),
   today: z.number().int().min(0),
   upcoming: z.number().int().min(0),
+  doneToday: z.number().int().min(0),
 })
 export type TaskCounts = z.infer<typeof taskCountsSchema>
