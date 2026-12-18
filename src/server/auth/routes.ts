@@ -1,15 +1,21 @@
 import { getConnInfo } from '@hono/node-server/conninfo'
-import { eq } from 'drizzle-orm'
+import { createHash } from 'node:crypto'
+import { and, eq, gt, ne } from 'drizzle-orm'
 import type { Context, MiddlewareHandler } from 'hono'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { deleteCookie, getSignedCookie, setSignedCookie } from 'hono/cookie'
-import { signInInputSchema, signUpInputSchema } from '../../shared/auth.ts'
+import {
+  changePasswordInputSchema,
+  deleteAccountInputSchema,
+  signInInputSchema,
+  signUpInputSchema,
+} from '../../shared/auth.ts'
 import { AppError, errorBody } from '../../shared/errors.ts'
 import type { User } from '../../shared/user.ts'
 import type { Config } from '../config.ts'
 import { WRITE_TRANSACTION } from '../db/connection.ts'
-import { users } from '../db/schema.ts'
+import { labels, projects, sessions, tasks, users } from '../db/schema.ts'
 import { createRateLimiter, type RateLimiter } from '../lib/rate-limit.ts'
 import { createInbox } from '../services/projects.ts'
 import { parseInput } from '../services/validate.ts'
@@ -32,7 +38,7 @@ export const AUTH_BODY_LIMIT_BYTES = 16 * 1024
 
 /** What `requireUser` puts on the context for the routes behind it. */
 export interface AuthEnv {
-  Variables: { userId: string }
+  Variables: { userId: string; sessionId: string }
 }
 
 export interface AuthOptions {
@@ -50,6 +56,13 @@ export interface Auth {
 }
 
 const UNKNOWN_ADDRESS = 'unknown'
+const SESSION_LIST_DOMAIN = 'tasktalk-session-list-v1:'
+
+function publicSessionId(id: string): string {
+  return createHash('sha256')
+    .update(SESSION_LIST_DOMAIN + id)
+    .digest('hex')
+}
 
 /**
  * The address of the connection itself. Forwarded headers are ignored on purpose: anyone can send
@@ -100,6 +113,11 @@ export function createAuth(
     windowMs: ATTEMPT_WINDOW_MS,
     now,
   })
+  const accountAttempts: RateLimiter = createRateLimiter({
+    limit: ATTEMPT_LIMIT,
+    windowMs: ATTEMPT_WINDOW_MS,
+    now,
+  })
 
   const sessionToken = async (c: Context): Promise<string | undefined> =>
     (await getSignedCookie(c, secret, SESSION_COOKIE)) || undefined
@@ -122,6 +140,7 @@ export function createAuth(
     // The browser's own copy of the cookie lasts 30 days from when it was set, so it slides too.
     if (session.renewed) await setSessionCookie(c, token)
     c.set('userId', session.userId)
+    c.set('sessionId', createHash('sha256').update(token).digest('hex'))
     await next()
   }
 
@@ -187,8 +206,21 @@ export function createAuth(
       const valid = await verifyPassword(row?.passwordHash ?? (await getDummyHash()), password)
       if (!row || !valid) throw new AppError('INVALID_CREDENTIALS', 'Incorrect email or password.')
       signInFailures.reset(key)
-      purgeExpiredSessions(database, now())
-      await setSessionCookie(c, createSession(database, row.id, now()))
+      const token = database.transaction((tx) => {
+        // A password change can commit between the verification above and this write. Reading the
+        // hash again while holding the write lock prevents that old verification opening a session.
+        const current = tx
+          .select({ passwordHash: users.passwordHash })
+          .from(users)
+          .where(eq(users.id, row.id))
+          .get()
+        if (!current || current.passwordHash !== row.passwordHash) {
+          throw new AppError('INVALID_CREDENTIALS', 'Incorrect email or password.')
+        }
+        purgeExpiredSessions(tx, now())
+        return createSession(tx, row.id, now())
+      }, WRITE_TRANSACTION)
+      await setSessionCookie(c, token)
       return c.json({ user: { id: row.id, email: row.email } satisfies User })
     })
     .post('/auth/sign-out', async (c) => {
@@ -205,6 +237,135 @@ export function createAuth(
         .get()
       if (!user) throw new AppError('UNAUTHENTICATED', 'Sign in to continue.')
       return c.json({ user })
+    })
+    .post('/auth/password', requireUser, async (c) => {
+      const userId = c.get('userId')
+      const attempt = accountAttempts.hit(userId)
+      if (!attempt.allowed) throw tooManyAttempts(c, attempt.retryAfterMs)
+      const { currentPassword, newPassword } = parseInput(
+        changePasswordInputSchema,
+        await readJson(c),
+      )
+      const current = database
+        .select({ passwordHash: users.passwordHash })
+        .from(users)
+        .where(eq(users.id, userId))
+        .get()
+      const valid = await verifyPassword(
+        current?.passwordHash ?? (await getDummyHash()),
+        currentPassword,
+      )
+      if (!current || !valid) throw new AppError('INVALID_CREDENTIALS', 'Incorrect password.')
+      const passwordHash = await hashPassword(newPassword)
+      database.transaction((tx) => {
+        const live = tx
+          .select({ passwordHash: users.passwordHash })
+          .from(users)
+          .innerJoin(sessions, eq(sessions.userId, users.id))
+          .where(
+            and(
+              eq(users.id, userId),
+              eq(sessions.id, c.get('sessionId')),
+              gt(sessions.expiresAt, new Date(now()).toISOString()),
+            ),
+          )
+          .get()
+        if (!live || live.passwordHash !== current.passwordHash) {
+          throw new AppError('INVALID_CREDENTIALS', 'Incorrect password.')
+        }
+        tx.update(users).set({ passwordHash }).where(eq(users.id, userId)).run()
+        tx.delete(sessions)
+          .where(and(eq(sessions.userId, userId), ne(sessions.id, c.get('sessionId'))))
+          .run()
+      }, WRITE_TRANSACTION)
+      return c.body(null, 204)
+    })
+    .post('/auth/account/delete', requireUser, async (c) => {
+      const userId = c.get('userId')
+      const attempt = accountAttempts.hit(userId)
+      if (!attempt.allowed) throw tooManyAttempts(c, attempt.retryAfterMs)
+      const { email, currentPassword } = parseInput(deleteAccountInputSchema, await readJson(c))
+      const user = database
+        .select({ email: users.email, passwordHash: users.passwordHash })
+        .from(users)
+        .where(eq(users.id, userId))
+        .get()
+      if (!user) throw new AppError('UNAUTHENTICATED', 'Sign in to continue.')
+      if (email !== user.email) {
+        throw new AppError('VALIDATION_ERROR', 'The email does not match this account.', {
+          email: 'Enter the email address for this account.',
+        })
+      }
+      const valid = await verifyPassword(user.passwordHash, currentPassword)
+      if (!valid) throw new AppError('INVALID_CREDENTIALS', 'Incorrect password.')
+      database.transaction((tx) => {
+        const live = tx
+          .select({ email: users.email, passwordHash: users.passwordHash })
+          .from(users)
+          .innerJoin(sessions, eq(sessions.userId, users.id))
+          .where(
+            and(
+              eq(users.id, userId),
+              eq(sessions.id, c.get('sessionId')),
+              gt(sessions.expiresAt, new Date(now()).toISOString()),
+            ),
+          )
+          .get()
+        if (!live || live.email !== user.email || live.passwordHash !== user.passwordHash) {
+          throw new AppError('INVALID_CREDENTIALS', 'Incorrect password.')
+        }
+        tx.delete(tasks).where(eq(tasks.userId, userId)).run()
+        tx.delete(labels).where(eq(labels.userId, userId)).run()
+        tx.delete(projects).where(eq(projects.userId, userId)).run()
+        tx.delete(sessions).where(eq(sessions.userId, userId)).run()
+        tx.delete(users).where(eq(users.id, userId)).run()
+      }, WRITE_TRANSACTION)
+      deleteCookie(c, SESSION_COOKIE, { path: '/' })
+      return c.body(null, 204)
+    })
+    .get('/auth/sessions', requireUser, (c) => {
+      const userId = c.get('userId')
+      const currentId = c.get('sessionId')
+      const live = database
+        .select({ id: sessions.id, createdAt: sessions.createdAt, renewedAt: sessions.renewedAt })
+        .from(sessions)
+        .where(
+          and(eq(sessions.userId, userId), gt(sessions.expiresAt, new Date(now()).toISOString())),
+        )
+        .all()
+        .sort((a, b) => {
+          if (a.id === currentId) return -1
+          if (b.id === currentId) return 1
+          return b.renewedAt.localeCompare(a.renewedAt)
+        })
+      return c.json({
+        sessions: live.map((session) => ({
+          ...session,
+          id: publicSessionId(session.id),
+          current: session.id === currentId,
+        })),
+      })
+    })
+    .delete('/auth/sessions/:id', requireUser, (c) => {
+      const userId = c.get('userId')
+      const attempt = accountAttempts.hit(userId)
+      if (!attempt.allowed) throw tooManyAttempts(c, attempt.retryAfterMs)
+      const requested = c.req.param('id')
+      const row = database
+        .select({ id: sessions.id })
+        .from(sessions)
+        .where(
+          and(eq(sessions.userId, userId), gt(sessions.expiresAt, new Date(now()).toISOString())),
+        )
+        .all()
+        .find((session) => publicSessionId(session.id) === requested)
+      if (!row) throw new AppError('NOT_FOUND', 'That session was not found.')
+      database
+        .delete(sessions)
+        .where(and(eq(sessions.id, row.id), eq(sessions.userId, userId)))
+        .run()
+      if (row.id === c.get('sessionId')) deleteCookie(c, SESSION_COOKIE, { path: '/' })
+      return c.body(null, 204)
     })
 
   return { routes, requireUser, originGuard: guard }
