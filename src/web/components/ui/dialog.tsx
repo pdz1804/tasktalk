@@ -49,10 +49,6 @@ function DialogOverlayAndContent({
         )}
         onCloseAutoFocus={(event) => {
           onCloseAutoFocus?.(event)
-          if (dialogBus.consumeSkipFocusReturn()) {
-            event.preventDefault()
-            return
-          }
           if (!event.defaultPrevented && opener instanceof HTMLElement && opener.isConnected) {
             event.preventDefault()
             opener.focus()

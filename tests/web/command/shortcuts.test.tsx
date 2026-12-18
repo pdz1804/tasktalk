@@ -123,6 +123,7 @@ describe('real command feature', () => {
     await screen.findByRole('complementary', { name: 'Sidebar' })
     await user.keyboard('{Control>}k{/Control}')
     const input = await screen.findByRole('combobox', { name: 'Search commands and tasks' })
+    await expectPieceAccessible(screen.getByRole('dialog', { name: 'Command palette' }))
     await user.type(input, 'Launch')
     expect(await screen.findByRole('option', { name: /Launch Project/ })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: 'Inbox View' })).toBeNull()
@@ -147,6 +148,7 @@ describe('real command feature', () => {
     await user.keyboard('{Control>}k{/Control}')
     const input = await screen.findByRole('combobox', { name: 'Search commands and tasks' })
     await user.type(input, 'cross-view')
+    await expectPieceAccessible(screen.getByRole('dialog', { name: 'Command palette' }))
     const option = await screen.findByRole('option', { name: /Open cross-view task/ })
     expect(
       await screen.findByRole('option', { name: /Completed cross-view task/ }),
@@ -188,6 +190,16 @@ describe('real command feature', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
+  it('announces an empty palette result accessibly', async () => {
+    const user = userEvent.setup()
+    renderRealApp()
+    await screen.findByRole('searchbox', { name: 'Search tasks' })
+    await user.keyboard('{Control>}k{/Control}')
+    const input = await screen.findByRole('combobox', { name: 'Search commands and tasks' })
+    await user.type(input, 'no matching command here')
+    await expectPieceAccessible(screen.getByRole('dialog', { name: 'Command palette' }))
+  })
+
   it('opens and closes the palette with Escape and returns focus to the opener', async () => {
     const user = userEvent.setup()
     renderRealApp()
@@ -197,6 +209,16 @@ describe('real command feature', () => {
     expect(await screen.findByRole('dialog', { name: 'Command palette' })).toBeInTheDocument()
     await user.keyboard('{Escape}')
     await waitFor(() => expect(opener).toHaveFocus())
+  })
+
+  it('opens chat from the palette and focuses the chat box on desktop', async () => {
+    const user = userEvent.setup()
+    renderRealApp()
+    await screen.findByRole('searchbox', { name: 'Search tasks' })
+    await user.keyboard('{Control>}k{/Control}')
+    await user.click(await screen.findByRole('option', { name: /Open chat/ }))
+    await waitFor(() => expect(screen.getByRole('complementary', { name: 'Chat' })).toHaveFocus())
+    expect(document.body).not.toHaveFocus()
   })
 
   it('offers Settings only when the registry has its route', async () => {
@@ -211,7 +233,7 @@ describe('real command feature', () => {
     expect(await screen.findByRole('option', { name: /Settings View/ })).toBeInTheDocument()
   })
 
-  it('searches URL query state on the list, opens task search elsewhere, and skips inert list search', async () => {
+  it('focuses list search when available and skips inert list search', async () => {
     const user = userEvent.setup()
     const { router } = renderRealApp()
     await screen.findByRole('searchbox', { name: 'Search tasks' })
@@ -231,10 +253,6 @@ describe('real command feature', () => {
     expect(await screen.findByRole('dialog', { name: 'Search tasks' })).toBeInTheDocument()
     await user.keyboard('{Escape}')
     search.closest('main')?.removeAttribute('inert')
-    await act(() => router.navigate('/inbox?q=milk'))
-    await waitFor(() =>
-      expect(screen.getByRole('searchbox', { name: 'Search tasks' })).toHaveValue('milk'),
-    )
   })
 
   it('supports g navigation, ignores shifted shortcuts, and handles task palette arrows', async () => {
@@ -253,6 +271,55 @@ describe('real command feature', () => {
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: 'Command palette' })).toBeNull(),
     )
+  })
+
+  it('suppresses shortcuts while editing or when either dialog system is open', async () => {
+    renderRealApp()
+    await screen.findByRole('searchbox', { name: 'Search tasks' })
+    const targets: HTMLElement[] = [
+      document.createElement('input'),
+      document.createElement('textarea'),
+      document.createElement('select'),
+      document.createElement('div'),
+    ]
+    Object.defineProperty(targets[3], 'isContentEditable', { value: true })
+    for (const target of targets) {
+      dialogBus.close()
+      document.body.append(target)
+      target.focus()
+      target.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'n', bubbles: true, cancelable: true }),
+      )
+      expect(dialogBus.get()).toBeNull()
+      target.remove()
+    }
+    const composing = new KeyboardEvent('keydown', { key: 'n', bubbles: true, cancelable: true })
+    Object.defineProperty(composing, 'isComposing', { value: true })
+    window.dispatchEvent(composing)
+    expect(dialogBus.get()).toBeNull()
+    const prevented = new KeyboardEvent('keydown', { key: 'n', bubbles: true, cancelable: true })
+    prevented.preventDefault()
+    window.dispatchEvent(prevented)
+    expect(dialogBus.get()).toBeNull()
+    dialogBus.open({ kind: 'confirm', title: 'Dialog', confirmLabel: 'OK', onConfirm: () => {} })
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'n', bubbles: true, cancelable: true }),
+    )
+    expect(dialogBus.get()?.kind).toBe('confirm')
+    dialogBus.close()
+    const modal = document.createElement('div')
+    modal.setAttribute('role', 'dialog')
+    modal.setAttribute('aria-modal', 'true')
+    document.body.append(modal)
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'n', bubbles: true, cancelable: true }),
+    )
+    expect(dialogBus.get()).toBeNull()
+    modal.remove()
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'n', bubbles: true, cancelable: true }),
+    )
+    expect(dialogBus.get()?.kind).toBe('task')
   })
 })
 

@@ -11,6 +11,7 @@ import { useLabels, useProjects } from '../tasks/queries.ts'
 import { viewPaths } from '../tasks/views.ts'
 import { showTask } from '../tasks/reveal.ts'
 import { useRegistry } from '../../registry.ts'
+import { limits } from '../../../shared/limits.ts'
 
 function visibleListSearch(): HTMLInputElement | null {
   return (
@@ -42,6 +43,7 @@ function CommandContent({ request }: { request: Extract<DialogRequest, { kind: '
     options: [],
   })
   const [selectedIndex, setSelectedIndex] = useState(0)
+  const [afterClose, setAfterClose] = useState<(() => void) | null>(null)
   const close = useCallback(() => dialogBus.close(), [])
   const input = useRef<HTMLInputElement>(null)
   const { routes } = useRegistry()
@@ -65,7 +67,11 @@ function CommandContent({ request }: { request: Extract<DialogRequest, { kind: '
       try {
         const rows = await unwrap(
           await api.api.tasks.$get({
-            query: { q: query.trim(), status: 'all', today: localToday() },
+            query: {
+              q: query.trim().slice(0, limits.searchText),
+              status: 'all',
+              today: localToday(),
+            },
           }),
         )
         if (!cancelled)
@@ -76,9 +82,8 @@ function CommandContent({ request }: { request: Extract<DialogRequest, { kind: '
               label: task.title,
               detail: task.status === 'done' ? 'Completed task' : 'Open task',
               action: () => {
-                dialogBus.skipFocusReturn()
+                setAfterClose(() => () => showTask(task.id))
                 close()
-                showTask(task.id)
               },
             })),
           })
@@ -103,7 +108,6 @@ function CommandContent({ request }: { request: Extract<DialogRequest, { kind: '
         label: 'New task',
         detail: 'Action',
         action: () => {
-          dialogBus.skipFocusReturn()
           dialogBus.open({ kind: 'task', mode: 'create' })
         },
       },
@@ -148,9 +152,8 @@ function CommandContent({ request }: { request: Extract<DialogRequest, { kind: '
         label: 'Open chat',
         detail: 'Action',
         action: () => {
-          dialogBus.skipFocusReturn()
+          setAfterClose(() => requestOpenChat)
           close()
-          requestOpenChat()
         },
       },
       ...(settingsAvailable
@@ -208,8 +211,14 @@ function CommandContent({ request }: { request: Extract<DialogRequest, { kind: '
     taskOptions,
   ])
   const move = (delta: number) => {
-    if (options.length > 0)
-      setSelectedIndex((index) => (index + delta + options.length) % options.length)
+    if (options.length === 0) return
+    setSelectedIndex((index) => {
+      const next = (index + delta + options.length) % options.length
+      queueMicrotask(() =>
+        document.getElementById(`command-option-${next}`)?.scrollIntoView({ block: 'nearest' }),
+      )
+      return next
+    })
   }
   return (
     <Dialog
@@ -225,17 +234,26 @@ function CommandContent({ request }: { request: Extract<DialogRequest, { kind: '
           event.preventDefault()
           input.current?.focus()
         }}
+        onCloseAutoFocus={(event) => {
+          if (afterClose) {
+            event.preventDefault()
+            const action = afterClose
+            setAfterClose(null)
+            action()
+          }
+        }}
       >
         <input
           ref={input}
           role="combobox"
-          aria-label="Search commands and tasks"
+          aria-label={request.mode === 'task-search' ? 'Search tasks' : 'Search commands and tasks'}
           aria-controls="command-options"
           aria-expanded={options.length > 0}
           aria-autocomplete="list"
           aria-activedescendant={
             options[selectedIndex] ? `command-option-${selectedIndex}` : undefined
           }
+          maxLength={limits.searchText}
           value={query}
           onChange={(event) => {
             setQuery(event.target.value)
@@ -257,7 +275,11 @@ function CommandContent({ request }: { request: Extract<DialogRequest, { kind: '
             }
           }}
           className="h-10 w-full rounded-control border border-control bg-raised px-3"
-          placeholder="Search commands, projects, labels, tasks"
+          placeholder={
+            request.mode === 'task-search'
+              ? 'Search open and completed tasks'
+              : 'Search commands, projects, labels, tasks'
+          }
         />
         <p role="status" aria-live="polite" className="sr-only">
           {options.length ? `${options.length} results` : 'No results'}
@@ -269,8 +291,9 @@ function CommandContent({ request }: { request: Extract<DialogRequest, { kind: '
           className="mt-3 max-h-72 overflow-y-auto"
         >
           {options.map((option, index) => (
-            <li key={option.id} id={`command-option-${index}`} role="none">
+            <li key={option.id} role="none">
               <button
+                id={`command-option-${index}`}
                 role="option"
                 tabIndex={-1}
                 aria-label={`${option.label} ${option.detail}`}
@@ -292,7 +315,13 @@ function CommandContent({ request }: { request: Extract<DialogRequest, { kind: '
           ))}
         </ul>
         {options.length === 0 && (
-          <p className="p-3 text-fg-muted">No matching commands or tasks.</p>
+          <p className="p-3 text-fg-muted">
+            {request.mode === 'task-search'
+              ? query.trim()
+                ? 'No matching tasks.'
+                : 'Type to search tasks.'
+              : 'No matching commands.'}
+          </p>
         )}
       </DialogContent>
     </Dialog>

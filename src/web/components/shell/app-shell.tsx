@@ -131,7 +131,9 @@ export function AppShell() {
   useEffect(() => {
     return registerOpenChat(() => {
       if (desktop) {
-        chatRef.current?.focus()
+        const message = chatRef.current?.querySelector<HTMLElement>('[data-question]')
+        if (message) message.focus()
+        else chatRef.current?.focus()
         return
       }
       if (!wide && menuOpen) flushSync(closeMenu)
@@ -150,7 +152,7 @@ export function AppShell() {
         document.querySelector('[role="dialog"][aria-modal="true"]')
       )
         return
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+      if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === 'k') {
         event.preventDefault()
         dialogBus.open({ kind: 'command' })
         return
@@ -162,7 +164,7 @@ export function AppShell() {
             /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)))
       )
         return
-      if (event.altKey || event.ctrlKey || event.metaKey) return
+      if (event.ctrlKey || event.metaKey) return
       if (goPending) {
         clearTimeout(timer)
         goPending = false
