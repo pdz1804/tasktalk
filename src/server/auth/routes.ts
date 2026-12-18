@@ -123,14 +123,20 @@ export function createAuth(
   const sessionToken = async (c: Context): Promise<string | undefined> =>
     (await getSignedCookie(c, secret, SESSION_COOKIE)) || undefined
 
+  const cookieAttributes = {
+    httpOnly: true,
+    sameSite: 'Lax',
+    secure: config.nodeEnv === 'production',
+    path: '/',
+  } as const
+
   const setSessionCookie = (c: Context, token: string) =>
     setSignedCookie(c, SESSION_COOKIE, token, secret, {
-      httpOnly: true,
-      sameSite: 'Lax',
-      secure: config.nodeEnv === 'production',
-      path: '/',
+      ...cookieAttributes,
       maxAge: SESSION_LIFETIME_MS / 1000,
     })
+
+  const clearSessionCookie = (c: Context) => deleteCookie(c, SESSION_COOKIE, cookieAttributes)
 
   const requireUser: MiddlewareHandler<AuthEnv> = async (c, next) => {
     const token = await sessionToken(c)
@@ -234,7 +240,7 @@ export function createAuth(
     .post('/auth/sign-out', async (c) => {
       const token = await sessionToken(c)
       if (token) deleteSession(database, token)
-      deleteCookie(c, SESSION_COOKIE, { path: '/' })
+      clearSessionCookie(c)
       return c.body(null, 204)
     })
     .get('/me', requireUser, (c) => {
@@ -326,7 +332,7 @@ export function createAuth(
         tx.delete(sessions).where(eq(sessions.userId, userId)).run()
         tx.delete(users).where(eq(users.id, userId)).run()
       }, WRITE_TRANSACTION)
-      deleteCookie(c, SESSION_COOKIE, { path: '/' })
+      clearSessionCookie(c)
       return c.body(null, 204)
     })
     .get('/auth/sessions', requireUser, (c) => {
@@ -372,7 +378,7 @@ export function createAuth(
           .run()
         return row.id
       }, WRITE_TRANSACTION)
-      if (revokedId === c.get('sessionId')) deleteCookie(c, SESSION_COOKIE, { path: '/' })
+      if (revokedId === c.get('sessionId')) clearSessionCookie(c)
       return c.body(null, 204)
     })
 

@@ -57,6 +57,29 @@ function revoke(h: Harness, cookie: string, id: string) {
 }
 
 describe('account routes', () => {
+  it.each(['test', 'production'] as const)(
+    'clears cookies with the session attributes in %s',
+    async (nodeEnv) => {
+      const h = createHarness({ nodeEnv })
+      const { cookie: first } = await signUp(h, email)
+      const signedOut = await h.send('/auth/sign-out', { cookie: first })
+      const second = await signIn(h)
+      const current = (await listSessions(h, second))[0]!
+      const revoked = await revoke(h, second, current.id)
+      const third = await signIn(h)
+      const deleted = await h.send('/auth/account/delete', { cookie: third, body: accountDelete })
+      for (const response of [signedOut, revoked, deleted]) {
+        expect(response.status).toBe(204)
+        const line = response.headers.getSetCookie()[0]!
+        expect(line).toContain('Max-Age=0')
+        expect(line).toContain('HttpOnly')
+        expect(line).toContain('SameSite=Lax')
+        expect(line).toContain('Path=/')
+        expect(line.includes('Secure')).toBe(nodeEnv === 'production')
+      }
+    },
+  )
+
   it('changes the password, keeps the current session, and revokes the others', async () => {
     const h = createHarness()
     const { cookie } = await signUp(h, 'ann@example.com')
