@@ -188,7 +188,7 @@ describe('account routes', () => {
   it('operator reset replaces the password and revokes every session', async () => {
     const h = createHarness()
     const { cookie } = await signUp(h, 'ann@example.com')
-    const password = await resetPassword(h.database, ' ANN@EXAMPLE.COM ')
+    const { password } = await resetPassword(h.database, ' ANN@EXAMPLE.COM ')
     expect((await h.send('/me', { cookie })).status).toBe(401)
     expect(
       (await h.send('/auth/sign-in', { body: { email: 'ann@example.com', password: PASSWORD } }))
