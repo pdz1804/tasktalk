@@ -13,6 +13,7 @@ import type { ReactNode, RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { Outlet, useLocation } from 'react-router'
 import { useMediaQuery } from '../../lib/use-media-query.ts'
+import { dialogBus } from '../../lib/dialog-bus.ts'
 import { cn } from '../../lib/cn.ts'
 import { useRegistry } from '../../registry.ts'
 import { LoadingPage, PartBoundary } from '../../router.tsx'
@@ -120,6 +121,17 @@ export function AppShell() {
 
   const closeMenu = useCallback(() => setMenuOpen(false), [])
   const closeChat = useCallback(() => setChatOpen(false), [])
+  useEffect(() => {
+    const openChatRequest = () => {
+      if (dialogBus.get()?.kind !== 'open-chat') return
+      setChatOpen(true)
+      dialogBus.close()
+    }
+    const unsubscribe = dialogBus.subscribe(openChatRequest)
+    return () => {
+      unsubscribe()
+    }
+  }, [])
   useSlideOver(menuOpen, closeMenu, menuPanel)
   useSlideOver(chatOpen, closeChat, chatRef)
   const leaveMenu = useCallback(() => flushSync(closeMenu), [closeMenu])

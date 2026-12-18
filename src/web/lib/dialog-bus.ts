@@ -7,6 +7,9 @@ export type DialogRequest =
   | { kind: 'task'; mode: 'edit'; taskId: string }
   | { kind: 'project'; mode: 'create' }
   | { kind: 'project'; mode: 'rename' | 'delete'; projectId: string }
+  | { kind: 'command'; mode?: 'all' | 'task-search' }
+  | { kind: 'shortcut-help' }
+  | { kind: 'open-chat' }
   | {
       kind: 'confirm'
       title: string
