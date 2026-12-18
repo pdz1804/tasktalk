@@ -72,8 +72,8 @@ export function nextRecurrenceDate(dueDate: string, rule: RecurrenceRule): strin
 }
 
 export function isValidTimeZone(value: string): boolean {
-  // Intl also accepts numeric offsets, which cannot describe a browser's DST transitions.
-  if (/^[+-]/.test(value)) return false
+  // Accept IANA-style identifiers so Intl's offset support cannot admit non-region values.
+  if (value !== 'UTC' && !/^[A-Za-z0-9._+-]+(?:\/[A-Za-z0-9._+-]+)+$/.test(value)) return false
   try {
     new Intl.DateTimeFormat('en', { timeZone: value })
     return true

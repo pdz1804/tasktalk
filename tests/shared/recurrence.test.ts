@@ -126,7 +126,7 @@ describe('counts query time zones', () => {
     },
   )
 
-  it.each(['', ' America/New_York', 'Not/A_Zone', '+05:30', '-0500', null])(
+  it.each(['', ' America/New_York', 'Not/A_Zone', '+05:30', '-0500', '−05:00', null])(
     'rejects %j',
     (timeZone) => {
       expect(taskCountsQuerySchema.safeParse({ today, timeZone }).success).toBe(false)
