@@ -1,6 +1,9 @@
 import { and, asc, count, eq, exists, inArray, lte, gte, gt, sql, type SQL } from 'drizzle-orm'
 import { AppError } from '../../shared/errors.ts'
 import { limits } from '../../shared/limits.ts'
+import { nextRecurrenceDate } from '../../shared/dates.ts'
+import { recurrenceRuleSchema } from '../../shared/recurrence.ts'
+import { createSubtaskInputSchema, updateSubtaskInputSchema, type Subtask } from '../../shared/subtasks.ts'
 import {
   createTaskInputSchema,
   listTasksQuerySchema,
@@ -14,7 +17,7 @@ import {
   type UpdateTaskInput,
 } from '../../shared/tasks.ts'
 import { registerFold, WRITE_TRANSACTION } from '../db/connection.ts'
-import { labels, projects, taskLabels, tasks } from '../db/schema.ts'
+import { labels, projects, subtasks, taskLabels, tasks } from '../db/schema.ts'
 import type { Database, Db } from '../types.ts'
 import { ensureLabels } from './labels.ts'
 import { getInboxId, requireProject } from './projects.ts'
@@ -25,7 +28,7 @@ type TaskRow = typeof tasks.$inferSelect
 /** At most this many ids go into one `in (...)` list. */
 const CHUNK = 500
 
-const toTask = (row: TaskRow, projectName: string, labelNames: string[]): Task => ({
+const toTask = (db: Db, row: TaskRow, projectName: string, labelNames: string[]): Task => ({
   id: row.id,
   projectId: row.projectId,
   projectName,
@@ -38,6 +41,9 @@ const toTask = (row: TaskRow, projectName: string, labelNames: string[]): Task =
   createdAt: row.createdAt,
   updatedAt: row.updatedAt,
   labels: labelNames,
+  recurrence: row.recurrence ? recurrenceRuleSchema.parse(JSON.parse(row.recurrence)) : null,
+  subtaskCount: db.select({ value: count() }).from(subtasks).where(eq(subtasks.taskId, row.id)).get()?.value ?? 0,
+  doneSubtaskCount: db.select({ value: count() }).from(subtasks).where(and(eq(subtasks.taskId, row.id), eq(subtasks.done, true))).get()?.value ?? 0,
 })
 
 /** Label names per task id, alphabetical, for the given tasks. */
@@ -63,7 +69,7 @@ function hydrate(db: Db, rows: { task: TaskRow; projectName: string }[]): Task[]
     db,
     rows.map((row) => row.task.id),
   )
-  return rows.map((row) => toTask(row.task, row.projectName, names.get(row.task.id) ?? []))
+  return rows.map((row) => toTask(db, row.task, row.projectName, names.get(row.task.id) ?? []))
 }
 
 function loadTask(db: Db, userId: string, taskId: string): Task {
@@ -93,6 +99,48 @@ export function getTask(db: Database, userId: string, taskId: string): Task {
   return loadTask(db, userId, taskId)
 }
 
+function toSubtask(row: typeof subtasks.$inferSelect): Subtask {
+  return { id: row.id, title: row.title, done: row.done, position: row.position }
+}
+
+export function listSubtasks(db: Database, userId: string, taskId: string): Subtask[] {
+  loadTask(db, userId, taskId)
+  return db.select().from(subtasks).where(eq(subtasks.taskId, taskId)).orderBy(asc(subtasks.position)).all().map(toSubtask)
+}
+
+export function createSubtask(db: Database, userId: string, taskId: string, input: unknown): Subtask {
+  const data = parseInput(createSubtaskInputSchema, input)
+  return db.transaction((tx) => {
+    loadTask(tx, userId, taskId)
+    const current = tx.select().from(subtasks).where(eq(subtasks.taskId, taskId)).orderBy(asc(subtasks.position)).all()
+    if (current.length >= limits.subtasksPerTask) throw new AppError('LIMIT_REACHED', `A task can have at most ${limits.subtasksPerTask} checklist items.`)
+    const row = tx.insert(subtasks).values({ taskId, title: data.title, position: (current.at(-1)?.position ?? 0) + 1 }).returning().get()
+    return toSubtask(row)
+  }, WRITE_TRANSACTION)
+}
+
+export function updateSubtask(db: Database, userId: string, taskId: string, subtaskId: string, input: unknown): Subtask {
+  const data = parseInput(updateSubtaskInputSchema, input)
+  return db.transaction((tx) => {
+    loadTask(tx, userId, taskId)
+    const changed = tx.update(subtasks).set(data).where(and(eq(subtasks.id, subtaskId), eq(subtasks.taskId, taskId))).returning().get()
+    if (!changed) throw notFound('subtask')
+    return toSubtask(changed)
+  }, WRITE_TRANSACTION)
+}
+
+export function deleteSubtask(db: Database, userId: string, taskId: string, subtaskId: string): void {
+  db.transaction((tx) => {
+    loadTask(tx, userId, taskId)
+    const removed = tx.delete(subtasks).where(and(eq(subtasks.id, subtaskId), eq(subtasks.taskId, taskId))).returning().get()
+    if (!removed) throw notFound('subtask')
+    const remaining = tx.select().from(subtasks).where(eq(subtasks.taskId, taskId)).orderBy(asc(subtasks.position)).all()
+    const offset = remaining.reduce((maximum, row) => Math.max(maximum, row.position), 0)
+    for (let index = 0; index < remaining.length; index += 1) tx.update(subtasks).set({ position: offset + index + 1 }).where(eq(subtasks.id, remaining[index]!.id)).run()
+    for (let index = 0; index < remaining.length; index += 1) tx.update(subtasks).set({ position: index + 1 }).where(eq(subtasks.id, remaining[index]!.id)).run()
+  }, WRITE_TRANSACTION)
+}
+
 export function createTask(db: Database, userId: string, input: CreateTaskInput): Task {
   const data = parseInput(createTaskInputSchema, input)
   return db.transaction((tx) => {
@@ -113,6 +161,7 @@ export function createTask(db: Database, userId: string, input: CreateTaskInput)
         notes: emptyToNull(data.notes),
         dueDate: data.dueDate ?? null,
         priority: data.priority,
+        recurrence: data.recurrence ? JSON.stringify(data.recurrence) : null,
       })
       .returning()
       .get()
@@ -134,6 +183,8 @@ export function updateTask(
     if (data.title !== undefined) patch.title = data.title
     if (data.notes !== undefined) patch.notes = emptyToNull(data.notes)
     if (data.dueDate !== undefined) patch.dueDate = data.dueDate
+    if (data.recurrence !== undefined) patch.recurrence = data.recurrence ? JSON.stringify(data.recurrence) : null
+    else if (data.dueDate === null) patch.recurrence = null
     if (data.priority !== undefined) patch.priority = data.priority
     if (data.projectId !== undefined)
       patch.projectId = requireProject(tx, userId, data.projectId).id
@@ -165,7 +216,27 @@ function setStatus(db: Database, userId: string, taskId: string, done: boolean):
 
 /** Completes a task; a task that is already done is returned unchanged. */
 export function completeTask(db: Database, userId: string, taskId: string): Task {
-  return setStatus(db, userId, taskId, true)
+  return db.transaction((tx) => {
+    const original = loadTask(tx, userId, taskId)
+    const row = tx.select().from(tasks).where(eq(tasks.id, taskId)).get()
+    if (!row || row.status === 'done') return original
+    const rule = row.recurrence ? recurrenceRuleSchema.parse(JSON.parse(row.recurrence)) : null
+    const next = rule && row.dueDate && !row.recurrenceAdvanced ? nextRecurrenceDate(row.dueDate, rule) : null
+    const stamp = now()
+    if (next) {
+      const total = tx.select({ value: count() }).from(tasks).where(eq(tasks.userId, userId)).get()?.value ?? 0
+      if (total >= limits.tasksPerUser) throw new AppError('LIMIT_REACHED', `You can have at most ${limits.tasksPerUser} tasks.`)
+    }
+    tx.update(tasks).set({ status: 'done', completedAt: stamp, recurrenceAdvanced: Boolean(rule), updatedAt: stamp }).where(eq(tasks.id, taskId)).run()
+    if (next) {
+      const successor = tx.insert(tasks).values({ userId, projectId: row.projectId, title: row.title, notes: row.notes, dueDate: next, priority: row.priority, recurrence: row.recurrence }).returning().get()
+      const oldSubtasks = tx.select().from(subtasks).where(eq(subtasks.taskId, taskId)).orderBy(asc(subtasks.position)).all()
+      if (oldSubtasks.length) tx.insert(subtasks).values(oldSubtasks.map((item, index) => ({ taskId: successor.id, title: item.title, done: false, position: index + 1 }))).run()
+      const labelIds = tx.select({ id: taskLabels.labelId }).from(taskLabels).where(eq(taskLabels.taskId, taskId)).all()
+      if (labelIds.length) tx.insert(taskLabels).values(labelIds.map(({ id }) => ({ taskId: successor.id, labelId: id }))).run()
+    }
+    return loadTask(tx, userId, taskId)
+  }, WRITE_TRANSACTION)
 }
 
 /** Reopens a task; a task that is already open is returned unchanged. */
@@ -251,7 +322,7 @@ export function listTasks(db: Database, userId: string, input: ListTasksQuery): 
 
 /** Open tasks behind the sidebar: the Inbox, due today or earlier, due after today. */
 export function taskCounts(db: Database, userId: string, input: TaskCountsQuery): TaskCounts {
-  const { today } = parseInput(taskCountsQuerySchema, input)
+  const { today, timeZone = 'UTC' } = parseInput(taskCountsQuerySchema, input)
   const row = db
     .select({
       inbox: sql<number>`coalesce(sum(case when ${projects.isInbox} = 1 then 1 else 0 end), 0)`,
@@ -262,5 +333,7 @@ export function taskCounts(db: Database, userId: string, input: TaskCountsQuery)
     .innerJoin(projects, eq(projects.id, tasks.projectId))
     .where(and(eq(tasks.userId, userId), eq(tasks.status, 'open')))
     .get()
-  return { inbox: row?.inbox ?? 0, today: row?.today ?? 0, upcoming: row?.upcoming ?? 0 }
+  const completed = db.select({ completedAt: tasks.completedAt }).from(tasks).where(and(eq(tasks.userId, userId), eq(tasks.status, 'done'))).all()
+  const doneToday = completed.filter(({ completedAt }) => completedAt !== null && new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(completedAt)) === today).length
+  return { inbox: row?.inbox ?? 0, today: row?.today ?? 0, upcoming: row?.upcoming ?? 0, doneToday }
 }

@@ -4,12 +4,16 @@ import { listLabels } from '../../../src/server/services/labels.ts'
 import { createProject, deleteProject } from '../../../src/server/services/projects.ts'
 import {
   completeTask,
+  createSubtask,
   createTask,
+  deleteSubtask,
   deleteTask,
   getTask,
   listTasks,
   reopenTask,
   taskCounts,
+  listSubtasks,
+  updateSubtask,
   updateTask,
 } from '../../../src/server/services/tasks.ts'
 import type { Database } from '../../../src/server/types.ts'
@@ -31,6 +35,23 @@ beforeEach(() => {
   db = createTestDatabase()
   ann = createTestUser(db)
   bob = createTestUser(db)
+})
+
+describe('task checklist items', () => {
+  it('adds in order, updates, deletes and compacts positions', () => {
+    const task = createTask(db, ann.id, { title: 'Checklist task' })
+    const first = createSubtask(db, ann.id, task.id, { title: ' First ' })
+    const second = createSubtask(db, ann.id, task.id, { title: 'Second' })
+    expect(first.position).toBe(1)
+    expect(updateSubtask(db, ann.id, task.id, first.id, { done: true }).done).toBe(true)
+    deleteSubtask(db, ann.id, task.id, first.id)
+    expect(listSubtasks(db, ann.id, task.id)).toEqual([{ ...second, position: 1 }])
+  })
+
+  it('does not reveal a foreign task', () => {
+    const task = createTask(db, ann.id, { title: 'Private' })
+    expect(() => createSubtask(db, bob.id, task.id, { title: 'Secret' })).toThrow()
+  })
 })
 
 const titles = (list: { title: string }[]) => list.map((task) => task.title)
@@ -409,11 +430,11 @@ describe('counts for the sidebar', () => {
     createTask(db, ann.id, { title: 'd' })
     const done = createTask(db, ann.id, { title: 'e', dueDate: today })
     completeTask(db, ann.id, done.id)
-    expect(taskCounts(db, ann.id, { today })).toEqual({ inbox: 3, today: 2, upcoming: 1 })
+    expect(taskCounts(db, ann.id, { today })).toEqual({ inbox: 3, today: 2, upcoming: 1, doneToday: 0 })
   })
 
   it('is zero for a new person, and refuses a missing or bad today', () => {
-    expect(taskCounts(db, ann.id, { today })).toEqual({ inbox: 0, today: 0, upcoming: 0 })
+    expect(taskCounts(db, ann.id, { today })).toEqual({ inbox: 0, today: 0, upcoming: 0, doneToday: 0 })
     expectRefused(db, 'VALIDATION_ERROR', () => taskCounts(db, ann.id, {} as never))
     expectRefused(db, 'VALIDATION_ERROR', () => taskCounts(db, ann.id, { today: 'soon' }))
   })
@@ -429,7 +450,7 @@ describe('two people', () => {
       'my milk',
     ])
     expect(titles(listTasks(db, ann.id, { today, view: 'today' }))).toEqual(['my milk'])
-    expect(taskCounts(db, ann.id, { today })).toEqual({ inbox: 1, today: 1, upcoming: 0 })
+    expect(taskCounts(db, ann.id, { today })).toEqual({ inbox: 1, today: 1, upcoming: 0, doneToday: 0 })
   })
 
   it('cannot reach each other by task id in any function', () => {
