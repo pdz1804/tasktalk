@@ -1,7 +1,8 @@
 import { z } from 'zod'
-import { isValidDate } from './dates.ts'
+import { isValidDate, isValidTimeZone } from './dates.ts'
 import { labelNameSchema } from './labels.ts'
 import { limits } from './limits.ts'
+import { recurrenceRuleSchema } from './recurrence.ts'
 
 /** Lowest first; the position in this list is the rank used for sorting. */
 export const priorities = ['low', 'medium', 'high', 'urgent'] as const
@@ -50,6 +51,7 @@ const createTaskShape = {
   title: taskTitleSchema,
   notes: taskNotesSchema.nullish(),
   dueDate: dateSchema.nullish(),
+  recurrence: recurrenceRuleSchema.nullable().optional(),
   priority: prioritySchema.default('medium'),
   /** Defaults to the Inbox. */
   projectId: idSchema.optional(),
@@ -57,7 +59,11 @@ const createTaskShape = {
   labels: taskLabelsSchema.optional(),
 }
 
-export const createTaskInputSchema = z.object(createTaskShape)
+const RECURRENCE_NEEDS_DATE = { path: ['recurrence'], message: 'A repeat rule needs a due date.' }
+
+export const createTaskInputSchema = z
+  .object(createTaskShape)
+  .refine((task) => task.recurrence == null || task.dueDate != null, RECURRENCE_NEEDS_DATE)
 export type CreateTaskInput = z.input<typeof createTaskInputSchema>
 
 const updateTaskShape = {
@@ -66,6 +72,7 @@ const updateTaskShape = {
   notes: taskNotesSchema.nullable().optional(),
   /** `null` clears the due date. */
   dueDate: dateSchema.nullable().optional(),
+  recurrence: recurrenceRuleSchema.nullable().optional(),
   priority: prioritySchema.optional(),
   projectId: idSchema.optional(),
   /** Replaces the whole set of labels. */
@@ -77,8 +84,33 @@ const hasAField = (value: Record<string, unknown>) =>
 
 const NOTHING_TO_CHANGE = 'Change at least one field.'
 
-export const updateTaskInputSchema = z.object(updateTaskShape).refine(hasAField, NOTHING_TO_CHANGE)
+export const updateTaskInputSchema = z
+  .object(updateTaskShape)
+  .refine(hasAField, NOTHING_TO_CHANGE)
+  .refine((task) => task.recurrence == null || task.dueDate !== null, RECURRENCE_NEEDS_DATE)
 export type UpdateTaskInput = z.input<typeof updateTaskInputSchema>
+
+const bulkTaskIdsSchema = z
+  .array(idSchema)
+  .min(1)
+  .max(limits.tasksPerBulkAction)
+  .refine((ids) => new Set(ids).size === ids.length, 'Choose distinct tasks.')
+
+export const bulkTaskInputSchema = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.enum(['complete', 'reopen', 'delete']), taskIds: bulkTaskIdsSchema }),
+  z.strictObject({ action: z.literal('move'), taskIds: bulkTaskIdsSchema, projectId: idSchema }),
+  z.strictObject({
+    action: z.literal('setPriority'),
+    taskIds: bulkTaskIdsSchema,
+    priority: prioritySchema,
+  }),
+  z.strictObject({
+    action: z.literal('setDueDate'),
+    taskIds: bulkTaskIdsSchema,
+    dueDate: dateSchema.nullable(),
+  }),
+])
+export type BulkTaskInput = z.input<typeof bulkTaskInputSchema>
 
 /** The task as every caller sees it. */
 export const taskSchema = z.object({
@@ -139,7 +171,10 @@ export const listTasksQuerySchema = z
   })
 export type ListTasksQuery = z.input<typeof listTasksQuerySchema>
 
-export const taskCountsQuerySchema = z.object({ today: dateSchema })
+export const taskCountsQuerySchema = z.object({
+  today: dateSchema,
+  timeZone: z.string().refine(isValidTimeZone, 'Choose a valid IANA time zone.').optional(),
+})
 export type TaskCountsQuery = z.input<typeof taskCountsQuerySchema>
 
 /** Open tasks behind the sidebar entries. */
