@@ -4,7 +4,9 @@ const openChatStore = createStore<(() => void) | null>(null)
 
 export function registerOpenChat(action: () => void): () => void {
   openChatStore.set(action)
-  return () => openChatStore.set(null)
+  return () => {
+    if (openChatStore.get() === action) openChatStore.set(null)
+  }
 }
 
 export function requestOpenChat(): void {

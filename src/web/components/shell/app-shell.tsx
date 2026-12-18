@@ -41,7 +41,12 @@ function useSlideOver(open: boolean, onClose: () => void, panel: RefObject<HTMLE
     }
     focusPanel(0)
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      if (
+        event.key === 'Escape' &&
+        !dialogBus.get() &&
+        !document.querySelector('[role="dialog"][aria-modal="true"]')
+      )
+        onClose()
     }
     document.addEventListener('keydown', onKey)
     return () => {
@@ -140,12 +145,9 @@ export function AppShell() {
       if (
         event.defaultPrevented ||
         event.isComposing ||
-        (event.shiftKey && event.key !== '?') ||
+        event.altKey ||
         dialogBus.get() ||
-        document.querySelector('[role="dialog"][aria-modal="true"]') ||
-        (event.target instanceof HTMLElement &&
-          (event.target.isContentEditable ||
-            /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)))
+        document.querySelector('[role="dialog"][aria-modal="true"]')
       )
         return
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
@@ -153,6 +155,13 @@ export function AppShell() {
         dialogBus.open({ kind: 'command' })
         return
       }
+      if (
+        (event.shiftKey && event.key !== '?') ||
+        (event.target instanceof HTMLElement &&
+          (event.target.isContentEditable ||
+            /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)))
+      )
+        return
       if (event.altKey || event.ctrlKey || event.metaKey) return
       if (goPending) {
         clearTimeout(timer)

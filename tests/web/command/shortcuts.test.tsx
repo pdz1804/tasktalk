@@ -126,18 +126,14 @@ describe('real command feature', () => {
     await user.type(input, 'Launch')
     expect(await screen.findByRole('option', { name: /Launch Project/ })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: 'Inbox View' })).toBeNull()
-    await user.click(
-      within(screen.getByRole('option', { name: /Launch Project/ })).getByRole('button'),
-    )
+    await user.click(screen.getByRole('option', { name: /Launch Project/ }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/projects/project-1'))
 
     await user.keyboard('{Control>}k{/Control}')
     const again = await screen.findByRole('combobox', { name: 'Search commands and tasks' })
     await user.clear(again)
     await user.type(again, 'Urgent')
-    await user.click(
-      within(await screen.findByRole('option', { name: /Urgent Label/ })).getByRole('button'),
-    )
+    await user.click(await screen.findByRole('option', { name: /Urgent Label/ }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/labels/label-1'))
     await user.keyboard('{Control>}k{/Control}')
     expect(screen.queryByRole('option', { name: /Settings/ })).toBeNull()
@@ -168,7 +164,7 @@ describe('real command feature', () => {
     )
     const shown = vi.fn()
     const unsubscribe = onShowTask(shown)
-    await user.click(within(option).getByRole('button'))
+    await user.click(option)
     expect(shown).toHaveBeenCalledWith('open-1')
     unsubscribe()
   })
@@ -178,9 +174,7 @@ describe('real command feature', () => {
     renderRealApp()
     await screen.findByRole('complementary', { name: 'Sidebar' })
     await user.keyboard('{Control>}k{/Control}')
-    await user.click(
-      within(await screen.findByRole('option', { name: /Toggle theme/ })).getByRole('button'),
-    )
+    await user.click(await screen.findByRole('option', { name: /Toggle theme/ }))
     expect(localStorage.getItem(THEME_KEY)).toBe('dark')
     await user.keyboard('?')
     const help = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' })

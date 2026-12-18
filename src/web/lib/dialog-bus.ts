@@ -34,6 +34,7 @@ function focusReturnTarget(active: Element | null): Element | null {
 export function createDialogBus() {
   const store = createStore<DialogRequest | null>(null)
   let opener: Element | null = null
+  let skipFocusReturn = false
   return {
     get: store.get,
     subscribe: store.subscribe,
@@ -45,6 +46,14 @@ export function createDialogBus() {
     close() {
       opener = null
       store.set(null)
+    },
+    skipFocusReturn() {
+      skipFocusReturn = true
+    },
+    consumeSkipFocusReturn() {
+      const skip = skipFocusReturn
+      skipFocusReturn = false
+      return skip
     },
     /** What had focus when the open dialog was requested; null when none is open. */
     opener: () => opener,

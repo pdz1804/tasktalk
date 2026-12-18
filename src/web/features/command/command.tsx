@@ -31,7 +31,7 @@ type Option = { id: string; label: string; detail: string; action: () => void }
 
 function CommandContent({ request }: { request: Extract<DialogRequest, { kind: 'command' }> }) {
   const navigate = useNavigate()
-  const { choice, setChoice } = useTheme()
+  const { resolved, setChoice } = useTheme()
   const projectsQuery = useProjects()
   const labelsQuery = useLabels()
   const projects = useMemo(() => projectsQuery.data ?? [], [projectsQuery.data])
@@ -76,6 +76,7 @@ function CommandContent({ request }: { request: Extract<DialogRequest, { kind: '
               label: task.title,
               detail: task.status === 'done' ? 'Completed task' : 'Open task',
               action: () => {
+                dialogBus.skipFocusReturn()
                 close()
                 showTask(task.id)
               },
@@ -102,6 +103,7 @@ function CommandContent({ request }: { request: Extract<DialogRequest, { kind: '
         label: 'New task',
         detail: 'Action',
         action: () => {
+          dialogBus.skipFocusReturn()
           dialogBus.open({ kind: 'task', mode: 'create' })
         },
       },
@@ -137,7 +139,7 @@ function CommandContent({ request }: { request: Extract<DialogRequest, { kind: '
         label: 'Toggle theme',
         detail: 'Action',
         action: () => {
-          setChoice(choice === 'dark' ? 'light' : 'dark')
+          setChoice(resolved === 'dark' ? 'light' : 'dark')
           close()
         },
       },
@@ -146,6 +148,7 @@ function CommandContent({ request }: { request: Extract<DialogRequest, { kind: '
         label: 'Open chat',
         detail: 'Action',
         action: () => {
+          dialogBus.skipFocusReturn()
           close()
           requestOpenChat()
         },
@@ -165,6 +168,7 @@ function CommandContent({ request }: { request: Extract<DialogRequest, { kind: '
         : []),
     ]
     const matches = (label: string) => !text || label.toLowerCase().includes(text)
+    if (request.mode === 'task-search') return taskOptions
     return [
       ...commands.filter((option) => matches(option.label)),
       ...projects
@@ -191,7 +195,18 @@ function CommandContent({ request }: { request: Extract<DialogRequest, { kind: '
         })),
       ...taskOptions,
     ]
-  }, [choice, close, labels, navigate, projects, query, setChoice, settingsAvailable, taskOptions])
+  }, [
+    close,
+    labels,
+    navigate,
+    projects,
+    query,
+    request.mode,
+    resolved,
+    setChoice,
+    settingsAvailable,
+    taskOptions,
+  ])
   const move = (delta: number) => {
     if (options.length > 0)
       setSelectedIndex((index) => (index + delta + options.length) % options.length)
@@ -216,7 +231,7 @@ function CommandContent({ request }: { request: Extract<DialogRequest, { kind: '
           role="combobox"
           aria-label="Search commands and tasks"
           aria-controls="command-options"
-          aria-expanded="true"
+          aria-expanded={options.length > 0}
           aria-autocomplete="list"
           aria-activedescendant={
             options[selectedIndex] ? `command-option-${selectedIndex}` : undefined
@@ -254,18 +269,19 @@ function CommandContent({ request }: { request: Extract<DialogRequest, { kind: '
           className="mt-3 max-h-72 overflow-y-auto"
         >
           {options.map((option, index) => (
-            <li
-              key={option.id}
-              id={`command-option-${index}`}
-              role="option"
-              aria-label={`${option.label} ${option.detail}`}
-              aria-selected={index === selectedIndex}
-            >
+            <li key={option.id} id={`command-option-${index}`} role="none">
               <button
+                role="option"
+                tabIndex={-1}
+                aria-label={`${option.label} ${option.detail}`}
+                aria-selected={index === selectedIndex}
                 type="button"
-                className="flex w-full items-center justify-between rounded-control px-3 py-2 text-left hover:bg-hover"
+                className={`flex w-full items-center justify-between rounded-control px-3 py-2 text-left hover:bg-hover ${index === selectedIndex ? 'bg-hover' : ''}`}
                 onMouseEnter={() => {
                   setSelectedIndex(index)
+                  document
+                    .getElementById(`command-option-${index}`)
+                    ?.scrollIntoView({ block: 'nearest' })
                 }}
                 onClick={option.action}
               >
@@ -274,10 +290,10 @@ function CommandContent({ request }: { request: Extract<DialogRequest, { kind: '
               </button>
             </li>
           ))}
-          {options.length === 0 && (
-            <li className="p-3 text-fg-muted">No matching commands or tasks.</li>
-          )}
         </ul>
+        {options.length === 0 && (
+          <p className="p-3 text-fg-muted">No matching commands or tasks.</p>
+        )}
       </DialogContent>
     </Dialog>
   )
