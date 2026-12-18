@@ -101,6 +101,37 @@ describe('portable data services', () => {
     ).toBe(exportData(db, target.id).projects.find(({ name }) => name === targetProject.name)?.ref)
   })
 
+  it('imports successfully at the task cap when project and label names are already matched', () => {
+    const db = createTestDatabase()
+    const source = createTestUser(db)
+    const target = createTestUser(db)
+    const sourceProject = createProject(db, source.id, { name: 'Garden' })
+    createTask(db, source.id, {
+      title: 'Imported at cap',
+      projectId: sourceProject.id,
+      labels: ['Spring'],
+    })
+    const targetProject = createProject(db, target.id, { name: 'garden' })
+    createTask(db, target.id, { title: 'Matched label', labels: ['spring'] })
+    const createdAt = '2026-12-18T00:00:00.000Z'
+    const insert = db.$client.prepare(
+      "insert into tasks (id, user_id, project_id, title, priority, status, created_at, updated_at) values (?, ?, ?, 'Filler', 'medium', 'open', ?, ?)",
+    )
+    const fill = db.$client.transaction(() => {
+      for (let index = 1; index < 9_999; index += 1)
+        insert.run(`exact-cap-${index}`, target.id, target.inboxId, createdAt, createdAt)
+    })
+    fill()
+    importData(db, target.id, exportData(db, source.id))
+    expect(db.select().from(tasks).where(eq(tasks.userId, target.id)).all()).toHaveLength(10_000)
+    const imported = exportData(db, target.id).tasks.find(
+      ({ title }) => title === 'Imported at cap',
+    )
+    expect(imported?.projectRef).toBe(
+      exportData(db, target.id).projects.find(({ name }) => name === targetProject.name)?.ref,
+    )
+  })
+
   it('enforces mapped project, label, and task caps without partial writes', () => {
     const createdAt = '2026-12-18T00:00:00.000Z'
     const projectDb = createTestDatabase()
@@ -136,6 +167,10 @@ describe('portable data services', () => {
     const target = createTestUser(taskDb)
     createTask(taskDb, source.id, { title: 'Would exceed task cap' })
     const taskDocument = exportData(taskDb, source.id)
+    taskDocument.projects.push({ ref: 2, name: 'New project', isInbox: false, createdAt })
+    taskDocument.labels.push({ ref: 1, name: 'New label', createdAt })
+    taskDocument.tasks[0]!.projectRef = 2
+    taskDocument.tasks[0]!.labelRefs = [1]
     const taskInsert = taskDb.$client.prepare(
       "insert into tasks (id, user_id, project_id, title, priority, status, created_at, updated_at) values (?, ?, ?, 'Existing', 'medium', 'open', ?, ?)",
     )
@@ -150,16 +185,24 @@ describe('portable data services', () => {
     expect(taskDb.select().from(tasks).where(eq(tasks.userId, target.id)).all()).toHaveLength(
       10_000,
     )
+    expect(taskDb.select().from(projects).where(eq(projects.userId, target.id)).all()).toHaveLength(
+      1,
+    )
+    expect(taskDb.select().from(labels).where(eq(labels.userId, target.id)).all()).toHaveLength(0)
   })
 
   it('protects formula-leading CSV text, quotes cells, and excludes account data', () => {
     const db = createTestDatabase()
     const ann = createTestUser(db)
+    const bob = createTestUser(db)
+    createTask(db, bob.id, { title: 'Other account secret', labels: ['hidden'] })
     createTask(db, ann.id, { title: '=1+1', notes: 'line one, line two' })
     const csv = exportTasksCsv(db, ann.id)
     expect(csv).toContain("'=1+1")
     expect(csv).toContain('"line one, line two"')
     expect(csv).not.toContain(ann.email)
+    expect(csv).not.toContain('Other account secret')
+    expect(JSON.stringify(exportData(db, ann.id))).not.toContain('Other account secret')
     expect(JSON.stringify(exportData(db, ann.id))).not.toContain(ann.id)
   })
 

@@ -435,6 +435,19 @@ describe('completing and reopening', () => {
     expect(listTasks(db, ann.id, { today, status: 'all' })).toHaveLength(2)
   })
 
+  it('does not create another successor after reopen and re-adding a recurrence rule', () => {
+    const task = createTask(db, ann.id, {
+      title: 'Re-add recurrence',
+      dueDate: '2026-12-16',
+      recurrence: { kind: 'daily' },
+    })
+    completeTask(db, ann.id, task.id)
+    reopenTask(db, ann.id, task.id)
+    updateTask(db, ann.id, task.id, { recurrence: { kind: 'daily' } })
+    completeTask(db, ann.id, task.id)
+    expect(listTasks(db, ann.id, { today, status: 'all' })).toHaveLength(2)
+  })
+
   it('completes a last supported date without a successor and remembers advancement', () => {
     const task = createTask(db, ann.id, {
       title: 'Last day',
@@ -460,16 +473,25 @@ describe('completing and reopening', () => {
   })
 
   it('rolls a bulk recurring completion back at the task cap', () => {
-    const task = createTask(db, ann.id, {
-      title: 'Bulk at capacity',
+    const first = createTask(db, ann.id, {
+      title: 'First at cap',
+      dueDate: today,
+      recurrence: { kind: 'daily' },
+    })
+    const second = createTask(db, ann.id, {
+      title: 'Second at cap',
       dueDate: today,
       recurrence: { kind: 'daily' },
     })
     fillToTaskCap(ann.id, ann.inboxId)
     expectRefused(db, 'LIMIT_REACHED', () =>
-      bulkUpdateTasks(db, ann.id, { action: 'complete', taskIds: [task.id] }),
+      bulkUpdateTasks(db, ann.id, { action: 'complete', taskIds: [first.id, second.id] }),
     )
-    expect(getTask(db, ann.id, task.id).status).toBe('open')
+    expect(getTask(db, ann.id, first.id).status).toBe('open')
+    expect(getTask(db, ann.id, second.id).status).toBe('open')
+    expect(
+      db.select({ value: count() }).from(tasks).where(eq(tasks.userId, ann.id)).get()?.value,
+    ).toBe(10_000)
   })
 })
 
