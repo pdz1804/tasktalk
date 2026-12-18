@@ -12,6 +12,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import BetterSqlite3 from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
+import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
+import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
 import { BUSY_TIMEOUT_MS, closeDatabase, openDatabase } from '../../../src/server/db/connection.ts'
 import { migrateDatabase } from '../../../src/server/db/migrate.ts'
@@ -93,6 +95,49 @@ describe('migrations', () => {
       'tasks',
       'users',
     ])
+  })
+
+  it('upgrades a seeded pre-0001 database without losing task rows', () => {
+    const database = openDatabase(':memory:')
+    const folder = join(scratch(), 'drizzle')
+    cpSync(resolve('drizzle'), folder, { recursive: true })
+    const journalPath = join(folder, 'meta', '_journal.json')
+    const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as {
+      version: string
+      dialect: string
+      entries: { idx: number; version: string; when: number; tag: string; breakpoints: boolean }[]
+    }
+    writeFileSync(journalPath, JSON.stringify({ ...journal, entries: journal.entries.slice(0, 1) }))
+    migrate(database, { migrationsFolder: folder })
+    database.$client
+      .prepare(
+        "insert into users (id, email, password_hash, created_at) values ('user-old', 'old@example.com', 'hash', '2026-01-01T00:00:00.000Z')",
+      )
+      .run()
+    database.$client
+      .prepare(
+        "insert into projects (id, user_id, name, is_inbox, created_at) values ('inbox-old', 'user-old', 'Inbox', 1, '2026-01-01T00:00:00.000Z')",
+      )
+      .run()
+    database.$client
+      .prepare(
+        "insert into tasks (id, user_id, project_id, title, priority, status, created_at, updated_at) values ('task-old', 'user-old', 'inbox-old', 'Keep me', 'medium', 'open', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')",
+      )
+      .run()
+    migrateDatabase(database)
+    const migrated = database
+      .select({ recurrence: tasks.recurrence, recurrenceAdvanced: tasks.recurrenceAdvanced })
+      .from(tasks)
+      .where(eq(tasks.id, 'task-old'))
+      .get()
+    expect(migrated).toEqual({ recurrence: null, recurrenceAdvanced: false })
+    expect(
+      database
+        .select()
+        .from(tasks)
+        .all()
+        .map(({ id, title }) => [id, title]),
+    ).toEqual([['task-old', 'Keep me']])
   })
 
   it('can run twice: the second run changes nothing', () => {

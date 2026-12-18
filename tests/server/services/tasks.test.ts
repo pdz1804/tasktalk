@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { eq } from 'drizzle-orm'
-import { tasks } from '../../../src/server/db/schema.ts'
+import { count, eq } from 'drizzle-orm'
+import { subtasks, tasks } from '../../../src/server/db/schema.ts'
 import { listLabels } from '../../../src/server/services/labels.ts'
 import { createProject, deleteProject } from '../../../src/server/services/projects.ts'
 import {
@@ -28,6 +28,19 @@ import {
 } from '../../helpers/db.ts'
 
 const today = '2026-12-16'
+
+function fillToTaskCap(userId: string, projectId: string): void {
+  const existing =
+    db.select({ value: count() }).from(tasks).where(eq(tasks.userId, userId)).get()?.value ?? 0
+  const insert = db.$client.prepare(
+    "insert into tasks (id, user_id, project_id, title, priority, status, created_at, updated_at) values (?, ?, ?, 'Filler', 'medium', 'open', '2026-12-16T00:00:00.000Z', '2026-12-16T00:00:00.000Z')",
+  )
+  const insertMany = db.$client.transaction(() => {
+    for (let index = existing; index < 10_000; index += 1)
+      insert.run(`cap-${userId}-${index}`, userId, projectId)
+  })
+  insertMany()
+}
 
 let db: Database
 let ann: TestUser
@@ -408,13 +421,39 @@ describe('completing and reopening', () => {
     completeTask(db, ann.id, task.id)
     expect(listTasks(db, ann.id, { today, status: 'all' })).toHaveLength(1)
   })
+
+  it('rolls a single recurring completion back at the task cap', () => {
+    const task = createTask(db, ann.id, {
+      title: 'At capacity',
+      dueDate: today,
+      recurrence: { kind: 'daily' },
+    })
+    fillToTaskCap(ann.id, ann.inboxId)
+    expectRefused(db, 'LIMIT_REACHED', () => completeTask(db, ann.id, task.id))
+    expect(getTask(db, ann.id, task.id).status).toBe('open')
+  })
+
+  it('rolls a bulk recurring completion back at the task cap', () => {
+    const task = createTask(db, ann.id, {
+      title: 'Bulk at capacity',
+      dueDate: today,
+      recurrence: { kind: 'daily' },
+    })
+    fillToTaskCap(ann.id, ann.inboxId)
+    expectRefused(db, 'LIMIT_REACHED', () =>
+      bulkUpdateTasks(db, ann.id, { action: 'complete', taskIds: [task.id] }),
+    )
+    expect(getTask(db, ann.id, task.id).status).toBe('open')
+  })
 })
 
 describe('deleting a task', () => {
   it('removes it from every view and its label links, and keeps the labels', () => {
     const { id } = createTask(db, ann.id, { title: 'a', labels: ['x'] })
+    createSubtask(db, ann.id, id, { title: 'Child' })
     deleteTask(db, ann.id, id)
     expect(listTasks(db, ann.id, { today, status: 'all' })).toEqual([])
+    expect(db.select().from(subtasks).all()).toEqual([])
     expect(listLabels(db, ann.id).map((l) => l.name)).toEqual(['x'])
   })
 
@@ -590,18 +629,30 @@ describe('counts for the sidebar', () => {
     })
     expectRefused(db, 'VALIDATION_ERROR', () => taskCounts(db, ann.id, {} as never))
     expectRefused(db, 'VALIDATION_ERROR', () => taskCounts(db, ann.id, { today: 'soon' }))
+    expectRefused(db, 'VALIDATION_ERROR', () =>
+      taskCounts(db, ann.id, { today, timeZone: 'Mars/Olympus' }),
+    )
   })
 
   it('counts completions on the requested browser day across a DST boundary', () => {
-    const task = createTask(db, ann.id, { title: 'Completed without a due date' })
+    const beforeTransition = createTask(db, ann.id, { title: 'Before transition' })
+    const afterTransition = createTask(db, ann.id, { title: 'After transition' })
     db.update(tasks)
       .set({ status: 'done', completedAt: '2026-03-08T04:30:00.000Z' })
-      .where(eq(tasks.id, task.id))
+      .where(eq(tasks.id, beforeTransition.id))
+      .run()
+    db.update(tasks)
+      .set({ status: 'done', completedAt: '2026-03-08T07:30:00.000Z' })
+      .where(eq(tasks.id, afterTransition.id))
       .run()
     expect(
       taskCounts(db, ann.id, { today: '2026-03-07', timeZone: 'America/New_York' }).doneToday,
     ).toBe(1)
     expect(taskCounts(db, ann.id, { today: '2026-03-07', timeZone: 'UTC' }).doneToday).toBe(0)
+    expect(taskCounts(db, ann.id, { today: '2026-03-08' }).doneToday).toBe(2)
+    expect(
+      taskCounts(db, ann.id, { today: '2026-03-08', timeZone: 'America/New_York' }).doneToday,
+    ).toBe(1)
   })
 })
 
