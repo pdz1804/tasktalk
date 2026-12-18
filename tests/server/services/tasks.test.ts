@@ -148,6 +148,19 @@ describe('bulk task changes', () => {
     bulkUpdateTasks(db, ann.id, { action: 'setDueDate', taskIds: [task.id], dueDate: null })
     expect(getTask(db, ann.id, task.id).recurrence).toBeNull()
   })
+
+  it('does not update an already-open task during bulk reopen', () => {
+    const open = createTask(db, ann.id, { title: 'Already open' })
+    const done = createTask(db, ann.id, { title: 'Done' })
+    db.update(tasks)
+      .set({ updatedAt: '2020-01-01T00:00:00.000Z' })
+      .where(eq(tasks.id, open.id))
+      .run()
+    completeTask(db, ann.id, done.id)
+    bulkUpdateTasks(db, ann.id, { action: 'reopen', taskIds: [open.id, done.id] })
+    expect(getTask(db, ann.id, open.id).updatedAt).toBe('2020-01-01T00:00:00.000Z')
+    expect(getTask(db, ann.id, done.id).status).toBe('open')
+  })
 })
 
 const titles = (list: { title: string }[]) => list.map((task) => task.title)
@@ -405,6 +418,19 @@ describe('completing and reopening', () => {
     completeTask(db, ann.id, task.id)
     reopenTask(db, ann.id, task.id)
     updateTask(db, ann.id, task.id, { recurrence: { kind: 'monthly', day: 31 } })
+    completeTask(db, ann.id, task.id)
+    expect(listTasks(db, ann.id, { today, status: 'all' })).toHaveLength(2)
+  })
+
+  it('does not create another successor after the recurrence is cleared on reopen', () => {
+    const task = createTask(db, ann.id, {
+      title: 'Stop repeating',
+      dueDate: '2026-12-16',
+      recurrence: { kind: 'daily' },
+    })
+    completeTask(db, ann.id, task.id)
+    reopenTask(db, ann.id, task.id)
+    updateTask(db, ann.id, task.id, { recurrence: null })
     completeTask(db, ann.id, task.id)
     expect(listTasks(db, ann.id, { today, status: 'all' })).toHaveLength(2)
   })
