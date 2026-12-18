@@ -1,4 +1,4 @@
-import { asc, count, eq } from 'drizzle-orm'
+import { asc, count, eq, inArray } from 'drizzle-orm'
 import { AppError } from '../../shared/errors.ts'
 import { limits } from '../../shared/limits.ts'
 import { dataExportV1Schema, type DataExportV1 } from '../../shared/transfer.ts'
@@ -10,11 +10,10 @@ import { getInboxId } from './projects.ts'
 function invalidDocument(error: { issues: { path: PropertyKey[]; message: string }[] }): AppError {
   const fields: Record<string, string> = {}
   for (const issue of error.issues) {
-    const [collection, row, ...rest] = issue.path
+    const path = issue.path.map((part) => (typeof part === 'number' ? part + 1 : String(part)))
     const key =
-      (collection === 'projects' || collection === 'labels' || collection === 'tasks') &&
-      typeof row === 'number'
-        ? `${collection}.${row + 1}${rest.length ? `.${rest.map(String).join('.')}` : ''}`
+      ['projects', 'labels', 'tasks'].includes(String(path[0])) && typeof issue.path[1] === 'number'
+        ? path.join('.')
         : 'file'
     fields[key] ??= issue.message
   }
@@ -22,72 +21,89 @@ function invalidDocument(error: { issues: { path: PropertyKey[]; message: string
 }
 
 export function exportData(db: Database, userId: string): DataExportV1 {
-  const projectRows = db
-    .select()
-    .from(projects)
-    .where(eq(projects.userId, userId))
-    .orderBy(asc(projects.id))
-    .all()
-  const labelRows = db
-    .select()
-    .from(labels)
-    .where(eq(labels.userId, userId))
-    .orderBy(asc(labels.id))
-    .all()
-  const projectRefs = new Map(projectRows.map((row, index) => [row.id, index + 1]))
-  const labelRefs = new Map(labelRows.map((row, index) => [row.id, index + 1]))
-  const taskRows = db
-    .select()
-    .from(tasks)
-    .where(eq(tasks.userId, userId))
-    .orderBy(asc(tasks.id))
-    .all()
-  const document = {
-    formatVersion: 1 as const,
-    projects: projectRows.map((row, index) => ({
-      ref: index + 1,
-      name: row.name,
-      isInbox: row.isInbox,
-      createdAt: row.createdAt,
-    })),
-    labels: labelRows.map((row, index) => ({
-      ref: index + 1,
-      name: row.name,
-      createdAt: row.createdAt,
-    })),
-    tasks: taskRows.map((task) => ({
-      projectRef: projectRefs.get(task.projectId)!,
-      labelRefs: db
-        .select({ labelId: taskLabels.labelId })
+  return db.transaction((tx) => {
+    const projectRows = tx
+      .select()
+      .from(projects)
+      .where(eq(projects.userId, userId))
+      .orderBy(asc(projects.id))
+      .all()
+    const labelRows = tx
+      .select()
+      .from(labels)
+      .where(eq(labels.userId, userId))
+      .orderBy(asc(labels.id))
+      .all()
+    const projectRefs = new Map(projectRows.map((row, index) => [row.id, index + 1]))
+    const labelRefs = new Map(labelRows.map((row, index) => [row.id, index + 1]))
+    const taskRows = tx
+      .select()
+      .from(tasks)
+      .where(eq(tasks.userId, userId))
+      .orderBy(asc(tasks.id))
+      .all()
+    const labelsByTask = new Map<string, number[]>()
+    const subtasksByTask = new Map<string, { title: string; done: boolean }[]>()
+    for (let start = 0; start < taskRows.length; start += 500) {
+      const taskIds = taskRows.slice(start, start + 500).map(({ id }) => id)
+      const links = tx
+        .select({ taskId: taskLabels.taskId, labelId: taskLabels.labelId })
         .from(taskLabels)
-        .where(eq(taskLabels.taskId, task.id))
+        .where(inArray(taskLabels.taskId, taskIds))
         .all()
-        .map(({ labelId }) => labelRefs.get(labelId)!)
-        .filter(Number.isInteger),
-      title: task.title,
-      notes: task.notes,
-      dueDate: task.dueDate,
-      priority: task.priority,
-      status: task.status,
-      completedAt: task.completedAt,
-      createdAt: task.createdAt,
-      updatedAt: task.updatedAt,
-      recurrence: task.recurrence ? JSON.parse(task.recurrence) : null,
-      recurrenceAdvanced: task.recurrenceAdvanced,
-      subtasks: db
-        .select()
+      for (const link of links) {
+        const refs = labelsByTask.get(link.taskId) ?? []
+        const ref = labelRefs.get(link.labelId)
+        if (ref !== undefined) refs.push(ref)
+        labelsByTask.set(link.taskId, refs)
+      }
+      const checklist = tx
+        .select({ taskId: subtasks.taskId, title: subtasks.title, done: subtasks.done })
         .from(subtasks)
-        .where(eq(subtasks.taskId, task.id))
+        .where(inArray(subtasks.taskId, taskIds))
         .orderBy(asc(subtasks.position))
         .all()
-        .map(({ title, done }) => ({ title, done })),
-    })),
-  }
-  return dataExportV1Schema.parse(document)
+      for (const item of checklist) {
+        const items = subtasksByTask.get(item.taskId) ?? []
+        items.push({ title: item.title, done: item.done })
+        subtasksByTask.set(item.taskId, items)
+      }
+    }
+    const document = {
+      formatVersion: 1 as const,
+      projects: projectRows.map((row, index) => ({
+        ref: index + 1,
+        name: row.name,
+        isInbox: row.isInbox,
+        createdAt: row.createdAt,
+      })),
+      labels: labelRows.map((row, index) => ({
+        ref: index + 1,
+        name: row.name,
+        createdAt: row.createdAt,
+      })),
+      tasks: taskRows.map((task) => ({
+        projectRef: projectRefs.get(task.projectId)!,
+        labelRefs: labelsByTask.get(task.id) ?? [],
+        title: task.title,
+        notes: task.notes,
+        dueDate: task.dueDate,
+        priority: task.priority,
+        status: task.status,
+        completedAt: task.completedAt,
+        createdAt: task.createdAt,
+        updatedAt: task.updatedAt,
+        recurrence: task.recurrence ? JSON.parse(task.recurrence) : null,
+        recurrenceAdvanced: task.recurrenceAdvanced,
+        subtasks: subtasksByTask.get(task.id) ?? [],
+      })),
+    }
+    return dataExportV1Schema.parse(document)
+  })
 }
 
 function protectCell(value: string): string {
-  const formula = /^[\s]*[=+\-@＝＋－＠]/u.test(value)
+  const formula = /^(?:[\t\r\n]|\s*[=+\-@＝＋－＠])/u.test(value)
   return (formula ? `'${value}` : value).replaceAll('"', '""')
 }
 

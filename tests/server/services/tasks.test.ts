@@ -54,6 +54,25 @@ describe('task checklist items', () => {
     const task = createTask(db, ann.id, { title: 'Private' })
     expect(() => createSubtask(db, bob.id, task.id, { title: 'Secret' })).toThrow()
   })
+
+  it('enforces the item cap and scopes list, update, and delete to the task owner and parent', () => {
+    const task = createTask(db, ann.id, { title: 'Checklist' })
+    const otherTask = createTask(db, ann.id, { title: 'Other checklist' })
+    let itemId = ''
+    for (let index = 0; index < 20; index += 1) {
+      const item = createSubtask(db, ann.id, task.id, { title: `Item ${index + 1}` })
+      if (index === 0) itemId = item.id
+    }
+    expectRefused(db, 'LIMIT_REACHED', () =>
+      createSubtask(db, ann.id, task.id, { title: 'Too many' }),
+    )
+    expect(() => listSubtasks(db, bob.id, task.id)).toThrow()
+    expect(() => updateSubtask(db, bob.id, task.id, itemId, { done: true })).toThrow()
+    expect(() => deleteSubtask(db, bob.id, task.id, itemId)).toThrow()
+    expect(() => updateSubtask(db, ann.id, otherTask.id, itemId, { done: true })).toThrow()
+    expect(() => deleteSubtask(db, ann.id, otherTask.id, itemId)).toThrow()
+    expect(listSubtasks(db, ann.id, task.id)).toHaveLength(20)
+  })
 })
 
 describe('bulk task changes', () => {
@@ -226,6 +245,14 @@ describe('updating a task', () => {
     })
   })
 
+  it('rejects adding recurrence to an existing task with no due date', () => {
+    const task = createTask(db, ann.id, { title: 'Undated task' })
+    expectRefused(db, 'VALIDATION_ERROR', () =>
+      updateTask(db, ann.id, task.id, { recurrence: { kind: 'daily' } }),
+    )
+    expect(getTask(db, ann.id, task.id)).toMatchObject({ dueDate: null, recurrence: null })
+  })
+
   it('clears the due date and the notes with null', () => {
     expect(updateTask(db, ann.id, id, { dueDate: null, notes: null })).toMatchObject({
       dueDate: null,
@@ -354,6 +381,32 @@ describe('completing and reopening', () => {
       subtaskCount: 1,
       doneSubtaskCount: 0,
     })
+  })
+
+  it('does not create another successor after reopen and recurrence edits or clearing', () => {
+    const task = createTask(db, ann.id, {
+      title: 'Repeat once',
+      dueDate: '2026-12-16',
+      recurrence: { kind: 'daily' },
+    })
+    completeTask(db, ann.id, task.id)
+    reopenTask(db, ann.id, task.id)
+    updateTask(db, ann.id, task.id, { recurrence: { kind: 'monthly', day: 31 } })
+    completeTask(db, ann.id, task.id)
+    expect(listTasks(db, ann.id, { today, status: 'all' })).toHaveLength(2)
+  })
+
+  it('completes a last supported date without a successor and remembers advancement', () => {
+    const task = createTask(db, ann.id, {
+      title: 'Last day',
+      dueDate: '2100-12-31',
+      recurrence: { kind: 'daily' },
+    })
+    completeTask(db, ann.id, task.id)
+    reopenTask(db, ann.id, task.id)
+    updateTask(db, ann.id, task.id, { dueDate: '2026-12-16', recurrence: { kind: 'daily' } })
+    completeTask(db, ann.id, task.id)
+    expect(listTasks(db, ann.id, { today, status: 'all' })).toHaveLength(1)
   })
 })
 

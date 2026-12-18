@@ -34,7 +34,13 @@ type TaskRow = typeof tasks.$inferSelect
 /** At most this many ids go into one `in (...)` list. */
 const CHUNK = 500
 
-const toTask = (db: Db, row: TaskRow, projectName: string, labelNames: string[]): Task => ({
+const toTask = (
+  row: TaskRow,
+  projectName: string,
+  labelNames: string[],
+  subtaskCount: number,
+  doneSubtaskCount: number,
+): Task => ({
   id: row.id,
   projectId: row.projectId,
   projectName,
@@ -48,15 +54,8 @@ const toTask = (db: Db, row: TaskRow, projectName: string, labelNames: string[])
   updatedAt: row.updatedAt,
   labels: labelNames,
   recurrence: row.recurrence ? recurrenceRuleSchema.parse(JSON.parse(row.recurrence)) : null,
-  subtaskCount:
-    db.select({ value: count() }).from(subtasks).where(eq(subtasks.taskId, row.id)).get()?.value ??
-    0,
-  doneSubtaskCount:
-    db
-      .select({ value: count() })
-      .from(subtasks)
-      .where(and(eq(subtasks.taskId, row.id), eq(subtasks.done, true)))
-      .get()?.value ?? 0,
+  subtaskCount,
+  doneSubtaskCount,
 })
 
 /** Label names per task id, alphabetical, for the given tasks. */
@@ -78,11 +77,33 @@ function labelNamesFor(db: Db, taskIds: string[]): Map<string, string[]> {
 }
 
 function hydrate(db: Db, rows: { task: TaskRow; projectName: string }[]): Task[] {
-  const names = labelNamesFor(
-    db,
-    rows.map((row) => row.task.id),
-  )
-  return rows.map((row) => toTask(db, row.task, row.projectName, names.get(row.task.id) ?? []))
+  const taskIds = rows.map((row) => row.task.id)
+  const names = labelNamesFor(db, taskIds)
+  const counts = new Map<string, { total: number; done: number }>()
+  for (let start = 0; start < taskIds.length; start += CHUNK) {
+    const batch = taskIds.slice(start, start + CHUNK)
+    const checklistRows = db
+      .select({ taskId: subtasks.taskId, done: subtasks.done })
+      .from(subtasks)
+      .where(inArray(subtasks.taskId, batch))
+      .all()
+    for (const item of checklistRows) {
+      const current = counts.get(item.taskId) ?? { total: 0, done: 0 }
+      current.total += 1
+      if (item.done) current.done += 1
+      counts.set(item.taskId, current)
+    }
+  }
+  return rows.map((row) => {
+    const checklist = counts.get(row.task.id) ?? { total: 0, done: 0 }
+    return toTask(
+      row.task,
+      row.projectName,
+      names.get(row.task.id) ?? [],
+      checklist.total,
+      checklist.done,
+    )
+  })
 }
 
 function loadTask(db: Db, userId: string, taskId: string): Task {
@@ -248,7 +269,12 @@ export function updateTask(
 ): Task {
   const data = parseInput(updateTaskInputSchema, input)
   return db.transaction((tx) => {
-    loadTask(tx, userId, taskId)
+    const existing = loadTask(tx, userId, taskId)
+    const resultingDueDate = data.dueDate === undefined ? existing.dueDate : data.dueDate
+    if (data.recurrence != null && resultingDueDate === null)
+      throw new AppError('VALIDATION_ERROR', 'A repeat rule needs a due date.', {
+        recurrence: 'A repeat rule needs a due date.',
+      })
     const patch: Partial<typeof tasks.$inferInsert> = { updatedAt: now() }
     if (data.title !== undefined) patch.title = data.title
     if (data.notes !== undefined) patch.notes = emptyToNull(data.notes)
@@ -315,10 +341,10 @@ function completeInTransaction(tx: Db, userId: string, taskId: string): void {
     .set({
       status: 'done',
       completedAt: stamp,
-      recurrenceAdvanced: Boolean(rule),
+      recurrenceAdvanced: row.recurrenceAdvanced || Boolean(rule),
       updatedAt: stamp,
     })
-    .where(eq(tasks.id, taskId))
+    .where(and(eq(tasks.id, taskId), eq(tasks.userId, userId)))
     .run()
   if (!next) return
   const successor = tx
@@ -380,12 +406,16 @@ export function bulkUpdateTasks(db: Database, userId: string, input: BulkTaskInp
     if (data.action === 'reopen') {
       tx.update(tasks)
         .set({ status: 'open', completedAt: null, updatedAt: stamp })
-        .where(inArray(tasks.id, data.taskIds))
+        .where(
+          and(eq(tasks.userId, userId), eq(tasks.status, 'done'), inArray(tasks.id, data.taskIds)),
+        )
         .run()
       return
     }
     if (data.action === 'delete') {
-      tx.delete(tasks).where(inArray(tasks.id, data.taskIds)).run()
+      tx.delete(tasks)
+        .where(and(eq(tasks.userId, userId), inArray(tasks.id, data.taskIds)))
+        .run()
       return
     }
     const patch: Partial<typeof tasks.$inferInsert> = { updatedAt: stamp }
@@ -395,7 +425,10 @@ export function bulkUpdateTasks(db: Database, userId: string, input: BulkTaskInp
       patch.dueDate = data.dueDate
       if (data.dueDate === null) patch.recurrence = null
     }
-    tx.update(tasks).set(patch).where(inArray(tasks.id, data.taskIds)).run()
+    tx.update(tasks)
+      .set(patch)
+      .where(and(eq(tasks.userId, userId), inArray(tasks.id, data.taskIds)))
+      .run()
   }, WRITE_TRANSACTION)
 }
 
@@ -498,15 +531,14 @@ export function taskCounts(db: Database, userId: string, input: TaskCountsQuery)
     .from(tasks)
     .where(and(eq(tasks.userId, userId), eq(tasks.status, 'done')))
     .all()
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  })
   const doneToday = completed.filter(
-    ({ completedAt }) =>
-      completedAt !== null &&
-      new Intl.DateTimeFormat('en-CA', {
-        timeZone,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-      }).format(new Date(completedAt)) === today,
+    ({ completedAt }) => completedAt !== null && formatter.format(new Date(completedAt)) === today,
   ).length
   return { inbox: row?.inbox ?? 0, today: row?.today ?? 0, upcoming: row?.upcoming ?? 0, doneToday }
 }

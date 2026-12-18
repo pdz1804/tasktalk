@@ -9,7 +9,7 @@ import { closeDatabase, openDatabase, WRITE_TRANSACTION } from './db/connection.
 import { migrateDatabase } from './db/migrate.ts'
 import { users } from './db/schema.ts'
 import { createInbox, createProject } from './services/projects.ts'
-import { completeTask, createTask } from './services/tasks.ts'
+import { completeTask, createSubtask, createTask } from './services/tasks.ts'
 import type { Database } from './types.ts'
 
 // Everything here is made up. The address is on a reserved example domain, so it can never belong
@@ -203,6 +203,12 @@ export async function seedDemoData(
       })
       if (demo.done) completeTask(database, userId, task.id)
     }
+    const recurring = createTask(database, userId, {
+      title: 'Review weekly priorities',
+      dueDate: today,
+      recurrence: { kind: 'weekly', weekdays: [1] },
+    })
+    createSubtask(database, userId, recurring.id, { title: 'Check the calendar' })
   } catch (error) {
     // Leave nothing half-made behind, or the next run would take the half for the whole.
     database.delete(users).where(eq(users.id, userId)).run()
