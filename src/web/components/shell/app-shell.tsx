@@ -11,8 +11,10 @@ import {
 } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { Outlet, useLocation } from 'react-router'
+import { Outlet, useLocation, useNavigate } from 'react-router'
 import { useMediaQuery } from '../../lib/use-media-query.ts'
+import { registerOpenChat } from '../../lib/shell-actions.ts'
+import { dialogBus } from '../../lib/dialog-bus.ts'
 import { cn } from '../../lib/cn.ts'
 import { useRegistry } from '../../registry.ts'
 import { LoadingPage, PartBoundary } from '../../router.tsx'
@@ -39,7 +41,12 @@ function useSlideOver(open: boolean, onClose: () => void, panel: RefObject<HTMLE
     }
     focusPanel(0)
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      if (
+        event.key === 'Escape' &&
+        !dialogBus.get() &&
+        !document.querySelector('[role="dialog"][aria-modal="true"]')
+      )
+        onClose()
     }
     document.addEventListener('keydown', onKey)
     return () => {
@@ -96,6 +103,7 @@ export function AppShell() {
   const menuPanel = useRef<HTMLElement>(null)
   const chatRef = useRef<HTMLElement>(null)
   const ChatPanel = chatPanel
+  const navigate = useNavigate()
 
   // Going somewhere else puts the slide-overs away, or they would stay over the page just asked for.
   // Adjusted during the render, so the new page is never painted behind an open panel.
@@ -120,6 +128,88 @@ export function AppShell() {
 
   const closeMenu = useCallback(() => setMenuOpen(false), [])
   const closeChat = useCallback(() => setChatOpen(false), [])
+  useEffect(() => {
+    return registerOpenChat(() => {
+      if (desktop) {
+        const message = chatRef.current?.querySelector<HTMLElement>('[data-question]')
+        if (message) message.focus()
+        else chatRef.current?.focus()
+        return
+      }
+      if (!wide && menuOpen) flushSync(closeMenu)
+      setChatOpen(true)
+    })
+  }, [closeMenu, desktop, menuOpen, wide])
+  useEffect(() => {
+    let goPending = false
+    let timer: ReturnType<typeof setTimeout>
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.altKey ||
+        dialogBus.get() ||
+        document.querySelector('[role="dialog"][aria-modal="true"]')
+      )
+        return
+      if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        dialogBus.open({ kind: 'command' })
+        return
+      }
+      if (
+        (event.shiftKey && event.key !== '?') ||
+        (event.target instanceof HTMLElement &&
+          (event.target.isContentEditable ||
+            /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)))
+      )
+        return
+      if (event.ctrlKey || event.metaKey) return
+      if (goPending) {
+        clearTimeout(timer)
+        goPending = false
+        const paths: Record<string, string> = { i: '/inbox', t: '/today', u: '/upcoming' }
+        const path = paths[event.key.toLowerCase()]
+        if (path) {
+          event.preventDefault()
+          void navigate(path)
+        }
+        return
+      }
+      if (event.key.toLowerCase() === 'g') {
+        goPending = true
+        timer = setTimeout(() => {
+          goPending = false
+        }, 1000)
+        return
+      }
+      if (event.key.toLowerCase() === 'n') {
+        event.preventDefault()
+        dialogBus.open({ kind: 'task', mode: 'create' })
+        return
+      }
+      if (event.key === '/') {
+        event.preventDefault()
+        const search = [
+          ...document.querySelectorAll<HTMLInputElement>(
+            'input[type="search"][aria-label="Search tasks"]',
+          ),
+        ].find((input) => !input.closest('[inert]') && input.getClientRects().length > 0)
+        if (search) search.focus()
+        else dialogBus.open({ kind: 'command', mode: 'task-search' })
+        return
+      }
+      if (event.key === '?') {
+        event.preventDefault()
+        dialogBus.open({ kind: 'shortcut-help' })
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      clearTimeout(timer)
+    }
+  }, [navigate])
   useSlideOver(menuOpen, closeMenu, menuPanel)
   useSlideOver(chatOpen, closeChat, chatRef)
   const leaveMenu = useCallback(() => flushSync(closeMenu), [closeMenu])
