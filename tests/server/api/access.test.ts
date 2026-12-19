@@ -25,11 +25,18 @@ const privateRoutes = [
   'GET /tasks',
   'GET /tasks/counts',
   'POST /tasks',
+  'POST /tasks/bulk',
   'GET /tasks/:id',
   'PATCH /tasks/:id',
   'POST /tasks/:id/complete',
   'POST /tasks/:id/reopen',
   'DELETE /tasks/:id',
+  'GET /tasks/:taskId/subtasks',
+  'POST /tasks/:taskId/subtasks',
+  'PATCH /tasks/:taskId/subtasks/:subtaskId',
+  'DELETE /tasks/:taskId/subtasks/:subtaskId',
+  'GET /export',
+  'POST /import',
   'GET /chat/status',
   'POST /chat',
 ]
@@ -37,7 +44,7 @@ const changes = (routes: string[]) => routes.filter((route) => !route.startsWith
 
 const split = (route: string) => {
   const [method = '', path = ''] = route.split(' ')
-  return { method, path: path.replace(':id', 'some-id') }
+  return { method, path: path.replace(/:[^/]+/g, 'some-id') }
 }
 
 let t: ReturnType<typeof setup>

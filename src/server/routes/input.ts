@@ -6,11 +6,52 @@ import type { AuthEnv } from '../auth/index.ts'
 import { parseInput } from '../services/validate.ts'
 
 export const MAX_BODY_BYTES = 100 * 1024
+export const MAX_IMPORT_BYTES = 1024 * 1024
 
 export const restBodyLimit: MiddlewareHandler = bodyLimit({
   maxSize: MAX_BODY_BYTES,
   onError: (c) => c.json(errorBody('PAYLOAD_TOO_LARGE', 'That request is too large.'), 413),
 })
+
+/**
+ * Caps the import body while it streams, ignoring Content-Length, so a missing or false length
+ * cannot bypass the limit. Buffers at most the cap before the handler parses it.
+ */
+export const importBodyLimit: MiddlewareHandler = async (c, next) => {
+  const source = c.req.raw.body
+  if (!source) return next()
+  const reader = source.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      if (size > MAX_IMPORT_BYTES) {
+        await reader.cancel().catch(() => {})
+        throw new AppError('PAYLOAD_TOO_LARGE', 'That import file is too large.')
+      }
+      chunks.push(value)
+    }
+  } finally {
+    reader.releaseLock()
+  }
+  const body = new Uint8Array(size)
+  let offset = 0
+  for (const chunk of chunks) {
+    body.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  let input: unknown
+  try {
+    input = JSON.parse(new TextDecoder().decode(body))
+  } catch {
+    throw new AppError('VALIDATION_ERROR', 'Send the details as JSON.')
+  }
+  c.req.addValidatedData('json', input as object)
+  await next()
+}
 
 /** Whether the request carries at least one byte. Reads no further than that. */
 async function hasBody(request: Request): Promise<boolean> {
