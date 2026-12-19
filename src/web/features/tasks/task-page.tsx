@@ -92,13 +92,12 @@ export function TaskPage({ spec }: { spec: ViewSpec }) {
   // Opened to show one task: nothing may filter it out, and it is flashed once it is listed.
   const location = useLocation()
   const reveal = revealOf(location.state)
-  const urlQuery = new URLSearchParams(location.search).get('q') ?? ''
-  const revealed = () => ({ ...noFilters, q: urlQuery, status: reveal?.status ?? noFilters.status })
+  const revealed = () => ({ ...noFilters, status: reveal?.status ?? noFilters.status })
   const [filters, setFilters] = useState<Filters>(revealed)
   const [entry, setEntry] = useState(location.key)
   if (entry !== location.key) {
     setEntry(location.key)
-    setFilters(revealed())
+    if (reveal) setFilters(revealed())
   }
   const search = useSettled(filters.q.trim())
   const projects = useProjects()
