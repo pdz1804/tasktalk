@@ -60,7 +60,10 @@ function appFetch() {
     'GET /api/projects': () =>
       Response.json([project, { id: 'inbox', name: 'Inbox', isInbox: true, openCount: 0 }]),
     'GET /api/labels': () => Response.json([label]),
-    'GET /api/tasks': () => Response.json(tasks),
+    'GET /api/tasks': ({ url }) => {
+      const query = url.searchParams.get('q')?.toLowerCase() ?? ''
+      return Response.json(tasks.filter((task) => task.title.toLowerCase().includes(query)))
+    },
     'GET /api/tasks/counts': () => Response.json({ inbox: 0, today: 0, upcoming: 0 }),
   })
   return Object.assign(
@@ -233,6 +236,47 @@ describe('real command feature', () => {
     await screen.findByRole('searchbox', { name: 'Search tasks' })
     await user.keyboard('{Control>}k{/Control}')
     expect(await screen.findByRole('option', { name: /Settings View/ })).toBeInTheDocument()
+  })
+
+  it('searches tasks from outside a list and describes empty results', async () => {
+    const user = userEvent.setup()
+    renderRealApp(appFetch(), '/not-a-task-view')
+    await screen.findByRole('heading', { name: 'Page not found' })
+    await user.keyboard('/')
+    const input = await screen.findByRole('combobox', { name: 'Search tasks' })
+    expect(input).toHaveFocus()
+    expect(screen.getByText('Type to search tasks.')).toBeVisible()
+    expect(screen.queryAllByRole('option')).toHaveLength(0)
+
+    await user.type(input, 'cross-view')
+    const open = await screen.findByRole('option', { name: /Open cross-view task/ })
+    const completed = screen.getByRole('option', { name: /Completed cross-view task/ })
+    expect(screen.getAllByRole('option')).toEqual([open, completed])
+    expect(open.id).not.toBe('')
+    expect(input).toHaveAttribute('aria-activedescendant', open.id)
+    await user.keyboard('{ArrowDown}')
+    expect(completed.id).not.toBe('')
+    expect(input).toHaveAttribute('aria-activedescendant', completed.id)
+
+    await user.clear(input)
+    await user.type(input, 'unmatched')
+    await waitFor(() =>
+      expect(requestUrls.some((url) => url.searchParams.get('q') === 'unmatched')).toBe(true),
+    )
+    expect(screen.getByText('No matching tasks.')).toBeVisible()
+    expect(input).toHaveAttribute('aria-expanded', 'false')
+    expect(input).not.toHaveAttribute('aria-activedescendant')
+  })
+
+  it('ignores Ctrl+Shift+K and opens the palette with Ctrl+K', async () => {
+    const user = userEvent.setup()
+    renderRealApp()
+    const opener = await screen.findByRole('button', { name: 'su@example.com' })
+    opener.focus()
+    await user.keyboard('{Control>}{Shift>}K{/Shift}{/Control}')
+    expect(dialogBus.get()).toBeNull()
+    await user.keyboard('{Control>}k{/Control}')
+    expect(await screen.findByRole('dialog', { name: 'Command palette' })).toBeVisible()
   })
 
   it('focuses list search when available and skips inert list search', async () => {
