@@ -61,6 +61,9 @@ export const task: Task = {
   createdAt: 'x',
   updatedAt: 'x',
   labels: ['bills'],
+  recurrence: null,
+  subtaskCount: 0,
+  doneSubtaskCount: 0,
 }
 
 export const failure = (status: number, code: string, message: string, fields?: object) => () =>

@@ -1,15 +1,21 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { tasks } from '../../../src/server/db/schema.ts'
+import { count, eq } from 'drizzle-orm'
+import { subtasks, tasks } from '../../../src/server/db/schema.ts'
 import { listLabels } from '../../../src/server/services/labels.ts'
 import { createProject, deleteProject } from '../../../src/server/services/projects.ts'
 import {
   completeTask,
+  bulkUpdateTasks,
+  createSubtask,
   createTask,
+  deleteSubtask,
   deleteTask,
   getTask,
   listTasks,
   reopenTask,
   taskCounts,
+  listSubtasks,
+  updateSubtask,
   updateTask,
 } from '../../../src/server/services/tasks.ts'
 import type { Database } from '../../../src/server/types.ts'
@@ -23,6 +29,19 @@ import {
 
 const today = '2026-12-16'
 
+function fillToTaskCap(userId: string, projectId: string): void {
+  const existing =
+    db.select({ value: count() }).from(tasks).where(eq(tasks.userId, userId)).get()?.value ?? 0
+  const insert = db.$client.prepare(
+    "insert into tasks (id, user_id, project_id, title, priority, status, created_at, updated_at) values (?, ?, ?, 'Filler', 'medium', 'open', '2026-12-16T00:00:00.000Z', '2026-12-16T00:00:00.000Z')",
+  )
+  const insertMany = db.$client.transaction(() => {
+    for (let index = existing; index < 10_000; index += 1)
+      insert.run(`cap-${userId}-${index}`, userId, projectId)
+  })
+  insertMany()
+}
+
 let db: Database
 let ann: TestUser
 let bob: TestUser
@@ -31,6 +50,117 @@ beforeEach(() => {
   db = createTestDatabase()
   ann = createTestUser(db)
   bob = createTestUser(db)
+})
+
+describe('task checklist items', () => {
+  it('adds in order, updates, deletes and compacts positions', () => {
+    const task = createTask(db, ann.id, { title: 'Checklist task' })
+    const first = createSubtask(db, ann.id, task.id, { title: ' First ' })
+    const second = createSubtask(db, ann.id, task.id, { title: 'Second' })
+    expect(first.position).toBe(1)
+    expect(updateSubtask(db, ann.id, task.id, first.id, { done: true }).done).toBe(true)
+    deleteSubtask(db, ann.id, task.id, first.id)
+    expect(listSubtasks(db, ann.id, task.id)).toEqual([{ ...second, position: 1 }])
+  })
+
+  it('does not reveal a foreign task', () => {
+    const task = createTask(db, ann.id, { title: 'Private' })
+    expect(() => createSubtask(db, bob.id, task.id, { title: 'Secret' })).toThrow()
+  })
+
+  it('enforces the item cap and scopes list, update, and delete to the task owner and parent', () => {
+    const task = createTask(db, ann.id, { title: 'Checklist' })
+    const otherTask = createTask(db, ann.id, { title: 'Other checklist' })
+    let itemId = ''
+    for (let index = 0; index < 20; index += 1) {
+      const item = createSubtask(db, ann.id, task.id, { title: `Item ${index + 1}` })
+      if (index === 0) itemId = item.id
+    }
+    expectRefused(db, 'LIMIT_REACHED', () =>
+      createSubtask(db, ann.id, task.id, { title: 'Too many' }),
+    )
+    expect(() => listSubtasks(db, bob.id, task.id)).toThrow()
+    expect(() => updateSubtask(db, bob.id, task.id, itemId, { done: true })).toThrow()
+    expect(() => deleteSubtask(db, bob.id, task.id, itemId)).toThrow()
+    expect(() => updateSubtask(db, ann.id, otherTask.id, itemId, { done: true })).toThrow()
+    expect(() => deleteSubtask(db, ann.id, otherTask.id, itemId)).toThrow()
+    expect(listSubtasks(db, ann.id, task.id)).toHaveLength(20)
+  })
+})
+
+describe('bulk task changes', () => {
+  it('updates a selected set atomically across supported actions', () => {
+    const one = createTask(db, ann.id, { title: 'One' })
+    const two = createTask(db, ann.id, { title: 'Two' })
+    const project = createProject(db, ann.id, { name: 'Target' })
+    bulkUpdateTasks(db, ann.id, {
+      action: 'setPriority',
+      taskIds: [one.id, two.id],
+      priority: 'urgent',
+    })
+    expect(listTasks(db, ann.id, { today, status: 'all' }).map((task) => task.priority)).toEqual([
+      'urgent',
+      'urgent',
+    ])
+    bulkUpdateTasks(db, ann.id, {
+      action: 'move',
+      taskIds: [one.id, two.id],
+      projectId: project.id,
+    })
+    bulkUpdateTasks(db, ann.id, { action: 'setDueDate', taskIds: [one.id, two.id], dueDate: today })
+    bulkUpdateTasks(db, ann.id, { action: 'complete', taskIds: [one.id, two.id] })
+    expect([getTask(db, ann.id, one.id).status, getTask(db, ann.id, two.id).status]).toEqual([
+      'done',
+      'done',
+    ])
+    bulkUpdateTasks(db, ann.id, { action: 'reopen', taskIds: [one.id, two.id] })
+    expect(getTask(db, ann.id, one.id).status).toBe('open')
+    bulkUpdateTasks(db, ann.id, { action: 'delete', taskIds: [one.id, two.id] })
+    expect(() => getTask(db, ann.id, one.id)).toThrow()
+  })
+
+  it('rejects duplicate ids and a mixed foreign selection without modifying rows', () => {
+    const owned = createTask(db, ann.id, { title: 'Owned' })
+    const foreign = createTask(db, bob.id, { title: 'Foreign' })
+    expectRefused(db, 'VALIDATION_ERROR', () =>
+      bulkUpdateTasks(db, ann.id, { action: 'delete', taskIds: [owned.id, owned.id] }),
+    )
+    expectRefused(db, 'NOT_FOUND', () =>
+      bulkUpdateTasks(db, ann.id, { action: 'delete', taskIds: [owned.id, foreign.id] }),
+    )
+    expect(getTask(db, ann.id, owned.id).title).toBe('Owned')
+  })
+
+  it('refuses a foreign target project and clears recurrence when the date is cleared', () => {
+    const task = createTask(db, ann.id, {
+      title: 'Repeat',
+      dueDate: today,
+      recurrence: { kind: 'daily' },
+    })
+    const foreignProject = createProject(db, bob.id, { name: 'Private' })
+    expectRefused(db, 'NOT_FOUND', () =>
+      bulkUpdateTasks(db, ann.id, {
+        action: 'move',
+        taskIds: [task.id],
+        projectId: foreignProject.id,
+      }),
+    )
+    bulkUpdateTasks(db, ann.id, { action: 'setDueDate', taskIds: [task.id], dueDate: null })
+    expect(getTask(db, ann.id, task.id).recurrence).toBeNull()
+  })
+
+  it('does not update an already-open task during bulk reopen', () => {
+    const open = createTask(db, ann.id, { title: 'Already open' })
+    const done = createTask(db, ann.id, { title: 'Done' })
+    db.update(tasks)
+      .set({ updatedAt: '2020-01-01T00:00:00.000Z' })
+      .where(eq(tasks.id, open.id))
+      .run()
+    completeTask(db, ann.id, done.id)
+    bulkUpdateTasks(db, ann.id, { action: 'reopen', taskIds: [open.id, done.id] })
+    expect(getTask(db, ann.id, open.id).updatedAt).toBe('2020-01-01T00:00:00.000Z')
+    expect(getTask(db, ann.id, done.id).status).toBe('open')
+  })
 })
 
 const titles = (list: { title: string }[]) => list.map((task) => task.title)
@@ -141,6 +271,14 @@ describe('updating a task', () => {
     })
   })
 
+  it('rejects adding recurrence to an existing task with no due date', () => {
+    const task = createTask(db, ann.id, { title: 'Undated task' })
+    expectRefused(db, 'VALIDATION_ERROR', () =>
+      updateTask(db, ann.id, task.id, { recurrence: { kind: 'daily' } }),
+    )
+    expect(getTask(db, ann.id, task.id)).toMatchObject({ dueDate: null, recurrence: null })
+  })
+
   it('clears the due date and the notes with null', () => {
     expect(updateTask(db, ann.id, id, { dueDate: null, notes: null })).toMatchObject({
       dueDate: null,
@@ -244,13 +382,126 @@ describe('completing and reopening', () => {
     expectRefused(db, 'NOT_FOUND', () => reopenTask(db, ann.id, theirs.id))
     expectRefused(db, 'NOT_FOUND', () => completeTask(db, ann.id, 'no-such-id'))
   })
+
+  it('creates one repeating successor with fresh unchecked checklist items', () => {
+    const task = createTask(db, ann.id, {
+      title: 'Weekly review',
+      dueDate: '2026-12-16',
+      recurrence: { kind: 'weekly', weekdays: [1, 3] },
+    })
+    createSubtask(db, ann.id, task.id, { title: 'Review notes' })
+    completeTask(db, ann.id, task.id)
+    completeTask(db, ann.id, task.id)
+    const all = listTasks(db, ann.id, { today, status: 'all' })
+    expect(all).toHaveLength(2)
+    expect(all.find(({ status }) => status === 'done')).toMatchObject({
+      id: task.id,
+      status: 'done',
+      doneSubtaskCount: 0,
+    })
+    const successor = all.find(({ id }) => id !== task.id)
+    expect(successor).toMatchObject({
+      dueDate: '2026-12-21',
+      status: 'open',
+      recurrence: { kind: 'weekly', weekdays: [1, 3] },
+      subtaskCount: 1,
+      doneSubtaskCount: 0,
+    })
+  })
+
+  it('does not create another successor after reopen and recurrence edits or clearing', () => {
+    const task = createTask(db, ann.id, {
+      title: 'Repeat once',
+      dueDate: '2026-12-16',
+      recurrence: { kind: 'daily' },
+    })
+    completeTask(db, ann.id, task.id)
+    reopenTask(db, ann.id, task.id)
+    updateTask(db, ann.id, task.id, { recurrence: { kind: 'monthly', day: 31 } })
+    completeTask(db, ann.id, task.id)
+    expect(listTasks(db, ann.id, { today, status: 'all' })).toHaveLength(2)
+  })
+
+  it('does not create another successor after the recurrence is cleared on reopen', () => {
+    const task = createTask(db, ann.id, {
+      title: 'Stop repeating',
+      dueDate: '2026-12-16',
+      recurrence: { kind: 'daily' },
+    })
+    completeTask(db, ann.id, task.id)
+    reopenTask(db, ann.id, task.id)
+    updateTask(db, ann.id, task.id, { recurrence: null })
+    completeTask(db, ann.id, task.id)
+    expect(listTasks(db, ann.id, { today, status: 'all' })).toHaveLength(2)
+  })
+
+  it('does not create another successor after reopen and re-adding a recurrence rule', () => {
+    const task = createTask(db, ann.id, {
+      title: 'Re-add recurrence',
+      dueDate: '2026-12-16',
+      recurrence: { kind: 'daily' },
+    })
+    completeTask(db, ann.id, task.id)
+    reopenTask(db, ann.id, task.id)
+    updateTask(db, ann.id, task.id, { recurrence: { kind: 'daily' } })
+    completeTask(db, ann.id, task.id)
+    expect(listTasks(db, ann.id, { today, status: 'all' })).toHaveLength(2)
+  })
+
+  it('completes a last supported date without a successor and remembers advancement', () => {
+    const task = createTask(db, ann.id, {
+      title: 'Last day',
+      dueDate: '2100-12-31',
+      recurrence: { kind: 'daily' },
+    })
+    completeTask(db, ann.id, task.id)
+    reopenTask(db, ann.id, task.id)
+    updateTask(db, ann.id, task.id, { dueDate: '2026-12-16', recurrence: { kind: 'daily' } })
+    completeTask(db, ann.id, task.id)
+    expect(listTasks(db, ann.id, { today, status: 'all' })).toHaveLength(1)
+  })
+
+  it('rolls a single recurring completion back at the task cap', () => {
+    const task = createTask(db, ann.id, {
+      title: 'At capacity',
+      dueDate: today,
+      recurrence: { kind: 'daily' },
+    })
+    fillToTaskCap(ann.id, ann.inboxId)
+    expectRefused(db, 'LIMIT_REACHED', () => completeTask(db, ann.id, task.id))
+    expect(getTask(db, ann.id, task.id).status).toBe('open')
+  })
+
+  it('rolls a bulk recurring completion back at the task cap', () => {
+    const first = createTask(db, ann.id, {
+      title: 'First at cap',
+      dueDate: today,
+      recurrence: { kind: 'daily' },
+    })
+    const second = createTask(db, ann.id, {
+      title: 'Second at cap',
+      dueDate: today,
+      recurrence: { kind: 'daily' },
+    })
+    fillToTaskCap(ann.id, ann.inboxId)
+    expectRefused(db, 'LIMIT_REACHED', () =>
+      bulkUpdateTasks(db, ann.id, { action: 'complete', taskIds: [first.id, second.id] }),
+    )
+    expect(getTask(db, ann.id, first.id).status).toBe('open')
+    expect(getTask(db, ann.id, second.id).status).toBe('open')
+    expect(
+      db.select({ value: count() }).from(tasks).where(eq(tasks.userId, ann.id)).get()?.value,
+    ).toBe(10_000)
+  })
 })
 
 describe('deleting a task', () => {
   it('removes it from every view and its label links, and keeps the labels', () => {
     const { id } = createTask(db, ann.id, { title: 'a', labels: ['x'] })
+    createSubtask(db, ann.id, id, { title: 'Child' })
     deleteTask(db, ann.id, id)
     expect(listTasks(db, ann.id, { today, status: 'all' })).toEqual([])
+    expect(db.select().from(subtasks).all()).toEqual([])
     expect(listLabels(db, ann.id).map((l) => l.name)).toEqual(['x'])
   })
 
@@ -409,13 +660,47 @@ describe('counts for the sidebar', () => {
     createTask(db, ann.id, { title: 'd' })
     const done = createTask(db, ann.id, { title: 'e', dueDate: today })
     completeTask(db, ann.id, done.id)
-    expect(taskCounts(db, ann.id, { today })).toEqual({ inbox: 3, today: 2, upcoming: 1 })
+    expect(taskCounts(db, ann.id, { today })).toEqual({
+      inbox: 3,
+      today: 2,
+      upcoming: 1,
+      doneToday: 0,
+    })
   })
 
   it('is zero for a new person, and refuses a missing or bad today', () => {
-    expect(taskCounts(db, ann.id, { today })).toEqual({ inbox: 0, today: 0, upcoming: 0 })
+    expect(taskCounts(db, ann.id, { today })).toEqual({
+      inbox: 0,
+      today: 0,
+      upcoming: 0,
+      doneToday: 0,
+    })
     expectRefused(db, 'VALIDATION_ERROR', () => taskCounts(db, ann.id, {} as never))
     expectRefused(db, 'VALIDATION_ERROR', () => taskCounts(db, ann.id, { today: 'soon' }))
+    expectRefused(db, 'VALIDATION_ERROR', () =>
+      taskCounts(db, ann.id, { today, timeZone: 'Mars/Olympus' }),
+    )
+  })
+
+  it('counts completions on the requested browser day across a DST boundary', () => {
+    const beforeTransition = createTask(db, ann.id, { title: 'Before transition' })
+    const afterTransition = createTask(db, ann.id, { title: 'After transition' })
+    db.update(tasks)
+      .set({ status: 'done', completedAt: '2026-03-08T04:30:00.000Z' })
+      .where(eq(tasks.id, beforeTransition.id))
+      .run()
+    db.update(tasks)
+      .set({ status: 'done', completedAt: '2026-03-08T07:30:00.000Z' })
+      .where(eq(tasks.id, afterTransition.id))
+      .run()
+    expect(
+      taskCounts(db, ann.id, { today: '2026-03-07', timeZone: 'America/New_York' }).doneToday,
+    ).toBe(1)
+    expect(taskCounts(db, ann.id, { today: '2026-03-07', timeZone: 'UTC' }).doneToday).toBe(0)
+    expect(taskCounts(db, ann.id, { today: '2026-03-08' }).doneToday).toBe(2)
+    expect(
+      taskCounts(db, ann.id, { today: '2026-03-08', timeZone: 'America/New_York' }).doneToday,
+    ).toBe(1)
   })
 })
 
@@ -429,7 +714,12 @@ describe('two people', () => {
       'my milk',
     ])
     expect(titles(listTasks(db, ann.id, { today, view: 'today' }))).toEqual(['my milk'])
-    expect(taskCounts(db, ann.id, { today })).toEqual({ inbox: 1, today: 1, upcoming: 0 })
+    expect(taskCounts(db, ann.id, { today })).toEqual({
+      inbox: 1,
+      today: 1,
+      upcoming: 0,
+      doneToday: 0,
+    })
   })
 
   it('cannot reach each other by task id in any function', () => {

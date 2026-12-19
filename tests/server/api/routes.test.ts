@@ -217,8 +217,8 @@ describe('list views and filters', () => {
   it('counts the open tasks of the sidebar for the given day', async () => {
     const counts = async (today: string) =>
       (await ann.send('GET', `/tasks/counts?today=${today}`)).json()
-    expect(await counts(TODAY)).toEqual({ inbox: 2, today: 2, upcoming: 1 })
-    expect(await counts('2026-12-17')).toEqual({ inbox: 2, today: 3, upcoming: 0 })
+    expect(await counts(TODAY)).toEqual({ inbox: 2, today: 2, upcoming: 1, doneToday: 0 })
+    expect(await counts('2026-12-17')).toEqual({ inbox: 2, today: 3, upcoming: 0, doneToday: 0 })
   })
 
   it.each([

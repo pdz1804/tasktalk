@@ -8,6 +8,13 @@
       "when": 1797401604552,
       "tag": "0000_initial",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797573482898,
+      "tag": "0001_amazing_war_machine",
+      "breakpoints": true
     }
   ]
 }

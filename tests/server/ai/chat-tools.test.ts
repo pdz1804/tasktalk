@@ -304,6 +304,27 @@ describe('completeTask', () => {
     })
     expect(services.getTask(database, b.id, theirs.id).status).toBe('open')
   })
+
+  it('returns LIMIT_REACHED and rolls completion back at the account task cap', async () => {
+    const task = services.createTask(database, a.id, {
+      title: 'Repeating at capacity',
+      dueDate: TODAY,
+      recurrence: { kind: 'daily' },
+    })
+    const insert = database.$client.prepare(
+      "insert into tasks (id, user_id, project_id, title, priority, status, created_at, updated_at) values (?, ?, ?, 'Filler', 'medium', 'open', '2026-12-16T00:00:00.000Z', '2026-12-16T00:00:00.000Z')",
+    )
+    const fill = database.$client.transaction(() => {
+      for (let index = 1; index < 10_000; index += 1)
+        insert.run(`chat-cap-${a.id}-${index}`, a.id, a.inboxId)
+    })
+    fill()
+    expect(await callTool('completeTask', { id: task.id })).toMatchObject({
+      ok: false,
+      code: 'LIMIT_REACHED',
+    })
+    expect(services.getTask(database, a.id, task.id).status).toBe('open')
+  })
 })
 
 describe('several steps in one message', () => {
