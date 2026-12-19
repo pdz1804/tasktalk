@@ -12,7 +12,7 @@ import {
 } from '../services/tasks.ts'
 import { exportData, exportTasksCsv, importData } from '../services/transfer.ts'
 import type { Database } from '../types.ts'
-import { jsonBody, queryInput } from './input.ts'
+import { jsonBody, queryInput, readImportJson } from './input.ts'
 
 export function createFlowRoutes(database: Database) {
   return new Hono<AuthEnv>()
@@ -29,8 +29,8 @@ export function createFlowRoutes(database: Database) {
       headers.set('Content-Disposition', 'attachment; filename="tasktalk-export.json"')
       return new Response(JSON.stringify(exportData(database, userId)), { headers })
     })
-    .post('/import', (c) => {
-      importData(database, c.get('userId'), c.req.valid('json'))
+    .post('/import', async (c) => {
+      importData(database, c.get('userId'), await readImportJson(c))
       return c.body(null, 204)
     })
     .post('/tasks/bulk', jsonBody(bulkTaskInputSchema), (c) => {

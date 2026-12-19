@@ -67,21 +67,45 @@ export interface ApiOptions {
   onUnauthenticated?: () => void
 }
 
-const CLIENT_DEADLINE_MS = 15_000
+export const CLIENT_DEADLINE_MS = 15_000
 
-async function readBodyBeforeDeadline(response: Response, deadline: number): Promise<ArrayBuffer> {
+function isChatStream(input: RequestInfo | URL): boolean {
+  const raw =
+    typeof input === 'string' ? input : input instanceof Request ? input.url : input.toString()
+  try {
+    return new URL(raw, 'http://localhost').pathname === '/api/chat'
+  } catch {
+    return raw === '/api/chat'
+  }
+}
+
+async function readBodyBeforeDeadline(
+  response: Response,
+  deadline: number,
+  signal: AbortSignal,
+): Promise<ArrayBuffer> {
   if (!response.body) return response.arrayBuffer()
   const reader = response.body.getReader()
   let timer: ReturnType<typeof setTimeout> | undefined
+  let onAbort: (() => void) | undefined
   try {
     return await new Promise<ArrayBuffer>((resolve, reject) => {
       const chunks: Uint8Array[] = []
       let size = 0
-      const timeout = () => {
-        void reader.cancel()
-        reject(new ApiError(0, 'TIMEOUT', 'The request took too long. Try again.'))
+      const fail = (reason: unknown) => {
+        void reader.cancel().catch(() => {})
+        reject(reason)
       }
-      timer = setTimeout(timeout, deadline)
+      onAbort = () => fail(new DOMException('Aborted', 'AbortError'))
+      if (signal.aborted) {
+        onAbort()
+        return
+      }
+      signal.addEventListener('abort', onAbort, { once: true })
+      timer = setTimeout(
+        () => fail(new ApiError(0, 'TIMEOUT', 'The request took too long. Try again.')),
+        deadline,
+      )
       const read = (): void => {
         void reader.read().then(({ done, value }) => {
           if (done) {
@@ -103,6 +127,7 @@ async function readBodyBeforeDeadline(response: Response, deadline: number): Pro
     })
   } finally {
     if (timer !== undefined) clearTimeout(timer)
+    if (onAbort) signal.removeEventListener('abort', onAbort)
     reader.releaseLock()
   }
 }
@@ -173,9 +198,7 @@ export function createApi(options: ApiOptions = {}) {
    * (the chat's `useChat`), so a 401 anywhere leads to sign-in.
    */
   const send: typeof fetch = async (input, init) => {
-    const target =
-      typeof input === 'string' ? input : input instanceof Request ? input.url : input.toString()
-    const isChat = target.includes('/api/chat')
+    const isChat = isChatStream(input)
     const callerSignal = init?.signal ?? (input instanceof Request ? input.signal : undefined)
     const controller = isChat ? undefined : new AbortController()
     const startedAt = Date.now()
@@ -195,9 +218,11 @@ export function createApi(options: ApiOptions = {}) {
         ...init,
         ...(controller ? { signal: controller.signal } : {}),
       })
-      if (controller) {
-        const remaining = Math.max(1, CLIENT_DEADLINE_MS - (Date.now() - startedAt))
-        const body = await readBodyBeforeDeadline(response, remaining)
+      const isNullBodyStatus =
+        response.status === 204 || response.status === 205 || response.status === 304
+      if (controller && !isNullBodyStatus) {
+        const remaining = Math.max(0, CLIENT_DEADLINE_MS - (Date.now() - startedAt))
+        const body = await readBodyBeforeDeadline(response, remaining, controller.signal)
         response = new Response(body, {
           status: response.status,
           statusText: response.statusText,

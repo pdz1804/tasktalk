@@ -131,6 +131,8 @@ describe('request bodies', () => {
   it.each([
     ['POST', '/projects'],
     ['POST', '/tasks'],
+    ['POST', '/tasks/bulk'],
+    ['POST', '/tasks/some-id/subtasks'],
     ['PATCH', '/tasks/some-id'],
   ])('%s %s refuses a body over the limit and one that is not JSON', async (method, path) => {
     const person = await signUp(t.app, 'ann@example.com')
@@ -148,7 +150,10 @@ describe('content type', () => {
     ['POST', '/auth/sign-in'],
     ['POST', '/projects'],
     ['POST', '/tasks'],
+    ['POST', '/tasks/bulk'],
+    ['POST', '/tasks/some-id/subtasks'],
     ['PATCH', '/tasks/some-id'],
+    ['POST', '/import'],
     ['POST', '/chat'],
   ]
 

@@ -5,7 +5,7 @@ import { loadConfig, type Config } from './config.ts'
 import { IN_MEMORY, openDatabase } from './db/connection.ts'
 import { migrateDatabase } from './db/migrate.ts'
 import { createErrorHandler, notFoundHandler } from './lib/errors.ts'
-import { importBodyLimit, jsonBodiesOnly, restBodyLimit } from './routes/input.ts'
+import { jsonBodiesOnly, restBodyLimit } from './routes/input.ts'
 import { createLabelRoutes } from './routes/labels.ts'
 import { createProjectRoutes } from './routes/projects.ts'
 import { createTaskRoutes } from './routes/tasks.ts'
@@ -50,8 +50,8 @@ export function createApp(options: AppOptions = {}) {
       .use('/projects/*', auth.requireUser, restBodyLimit)
       .use('/labels/*', auth.requireUser, restBodyLimit)
       .use('/tasks/*', auth.requireUser, restBodyLimit)
-      .use('/tasks/bulk', auth.requireUser, restBodyLimit)
-      .use('/import', auth.requireUser, importBodyLimit)
+      .use('/export', auth.requireUser)
+      .use('/import', auth.requireUser)
       .use('/chat/*', auth.requireUser)
       .route('/projects', createProjectRoutes(database))
       .route('/labels', createLabelRoutes(database))

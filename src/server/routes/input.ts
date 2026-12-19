@@ -14,12 +14,12 @@ export const restBodyLimit: MiddlewareHandler = bodyLimit({
 })
 
 /**
- * Caps the import body while it streams, ignoring Content-Length, so a missing or false length
- * cannot bypass the limit. Buffers at most the cap before the handler parses it.
+ * Reads and caps the import body while it streams, ignoring Content-Length, so a missing or false
+ * length cannot bypass the limit. Buffers at most the cap before parsing JSON.
  */
-export const importBodyLimit: MiddlewareHandler = async (c, next) => {
+export async function readImportJson(c: Context): Promise<unknown> {
   const source = c.req.raw.body
-  if (!source) return next()
+  if (!source) throw new AppError('VALIDATION_ERROR', 'Send the details as JSON.')
   const reader = source.getReader()
   const chunks: Uint8Array[] = []
   let size = 0
@@ -43,14 +43,11 @@ export const importBodyLimit: MiddlewareHandler = async (c, next) => {
     body.set(chunk, offset)
     offset += chunk.byteLength
   }
-  let input: unknown
   try {
-    input = JSON.parse(new TextDecoder().decode(body))
+    return JSON.parse(new TextDecoder().decode(body))
   } catch {
     throw new AppError('VALIDATION_ERROR', 'Send the details as JSON.')
   }
-  c.req.addValidatedData('json', input as object)
-  await next()
 }
 
 /** Whether the request carries at least one byte. Reads no further than that. */
