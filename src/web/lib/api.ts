@@ -173,9 +173,10 @@ export function createApi(options: ApiOptions = {}) {
    * (the chat's `useChat`), so a 401 anywhere leads to sign-in.
    */
   const send: typeof fetch = async (input, init) => {
-    const target = typeof input === 'string' ? input : input.url
+    const target =
+      typeof input === 'string' ? input : input instanceof Request ? input.url : input.toString()
     const isChat = target.includes('/api/chat')
-    const callerSignal = init?.signal ?? (typeof input === 'string' ? undefined : input.signal)
+    const callerSignal = init?.signal ?? (input instanceof Request ? input.signal : undefined)
     const controller = isChat ? undefined : new AbortController()
     const startedAt = Date.now()
     let callerAborted = false
