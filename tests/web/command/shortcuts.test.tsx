@@ -217,11 +217,10 @@ describe('real command feature', () => {
     await screen.findByRole('searchbox', { name: 'Search tasks' })
     await user.keyboard('{Control>}k{/Control}')
     await user.click(await screen.findByRole('option', { name: /Open chat/ }))
-    await waitFor(() => expect(document.body).not.toHaveFocus())
+    await waitFor(() => expect(screen.getByRole('complementary', { name: 'Chat' })).toHaveFocus())
     expect(screen.getByRole('complementary', { name: 'Chat' })).toContainElement(
       screen.getByLabelText('Message'),
     )
-    expect(document.body).not.toHaveFocus()
   })
 
   it('offers Settings only when the registry has its route', async () => {
