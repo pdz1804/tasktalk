@@ -9,6 +9,7 @@ import { jsonBodiesOnly, restBodyLimit } from './routes/input.ts'
 import { createLabelRoutes } from './routes/labels.ts'
 import { createProjectRoutes } from './routes/projects.ts'
 import { createTaskRoutes } from './routes/tasks.ts'
+import { createFlowRoutes } from './routes/flow.ts'
 import type { Database } from './types.ts'
 
 export interface AppOptions {
@@ -49,10 +50,13 @@ export function createApp(options: AppOptions = {}) {
       .use('/projects/*', auth.requireUser, restBodyLimit)
       .use('/labels/*', auth.requireUser, restBodyLimit)
       .use('/tasks/*', auth.requireUser, restBodyLimit)
+      .use('/export', auth.requireUser)
+      .use('/import', auth.requireUser)
       .use('/chat/*', auth.requireUser)
       .route('/projects', createProjectRoutes(database))
       .route('/labels', createLabelRoutes(database))
       .route('/tasks', createTaskRoutes(database))
+      .route('/', createFlowRoutes(database))
       .route('/', createChatRoutes(database, config, options.getModel, { log }))
   )
 }

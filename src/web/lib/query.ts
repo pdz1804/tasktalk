@@ -15,6 +15,7 @@ export const queryKeys = {
 
 /** A refused request will be refused again; only a server fault or a lost network is worth a retry. */
 export function shouldRetry(failureCount: number, error: unknown): boolean {
+  if (error instanceof ApiError && error.code === 'TIMEOUT') return false
   if (error instanceof ApiError && error.status >= 400 && error.status < 500) return false
   return failureCount < 2
 }

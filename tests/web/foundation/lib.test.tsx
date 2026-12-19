@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { localDate } from '../../../src/shared/dates.ts'
 import {
   ApiError,
+  CLIENT_DEADLINE_MS,
   apiSend,
   createApi,
   setUnauthenticatedHandler,
@@ -87,6 +88,96 @@ describe('api client', () => {
     const aborted = new DOMException('Aborted', 'AbortError')
     const { send } = createApi({ fetch: vi.fn().mockRejectedValue(aborted) })
     await expect(send('/api/chat')).rejects.toBe(aborted)
+  })
+
+  it('times out ordinary requests before headers arrive', async () => {
+    vi.useFakeTimers()
+    const fetch = vi.fn(
+      (_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () =>
+            reject(new DOMException('Aborted', 'AbortError')),
+          )
+        }),
+    )
+    const { apiFetch } = createApi({ fetch })
+    const promise = apiFetch('/tasks')
+    const assertion = expect(promise).rejects.toMatchObject({ status: 0, code: 'TIMEOUT' })
+    await vi.advanceTimersByTimeAsync(CLIENT_DEADLINE_MS)
+    await assertion
+  })
+
+  it('times out ordinary requests while reading the response body', async () => {
+    vi.useFakeTimers()
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"partial":'))
+      },
+    })
+    const fetch = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(body, { status: 200, headers: { 'Content-Type': 'application/json' } }),
+      )
+    const { apiFetch } = createApi({ fetch })
+    const promise = apiFetch('/tasks')
+    const assertion = expect(promise).rejects.toMatchObject({ status: 0, code: 'TIMEOUT' })
+    await vi.advanceTimersByTimeAsync(CLIENT_DEADLINE_MS)
+    await assertion
+  })
+
+  it('keeps caller cancellation distinct from timeout before headers and during body reads', async () => {
+    const beforeHeaders = createApi({
+      fetch: vi.fn(
+        (_input: RequestInfo | URL, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () =>
+              reject(new DOMException('Aborted', 'AbortError')),
+            )
+          }),
+      ),
+    })
+    const first = new AbortController()
+    const firstCall = beforeHeaders.apiFetch('/tasks', { signal: first.signal })
+    first.abort()
+    await expect(firstCall).rejects.toMatchObject({ name: 'AbortError' })
+
+    const duringBody = createApi({
+      fetch: vi.fn().mockResolvedValue(
+        new Response(new ReadableStream<Uint8Array>({}), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    })
+    const second = new AbortController()
+    const secondCall = duringBody.apiFetch('/tasks', { signal: second.signal })
+    await Promise.resolve()
+    second.abort()
+    await expect(secondCall).rejects.toMatchObject({ name: 'AbortError' })
+  })
+
+  it('does not apply the 15-second client deadline to the /api/chat stream', async () => {
+    vi.useFakeTimers()
+    let seenSignal: AbortSignal | null | undefined
+    const fetch = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
+      seenSignal = init?.signal
+      return new Promise<Response>((resolve) => {
+        setTimeout(() => resolve(new Response('data: ok\n\n')), CLIENT_DEADLINE_MS + 1000)
+      })
+    })
+    const { send } = createApi({ fetch })
+    const promise = send('/api/chat', { method: 'POST', body: '{}' })
+    await vi.advanceTimersByTimeAsync(CLIENT_DEADLINE_MS + 1000)
+    const response = await promise
+    expect(seenSignal).toBeUndefined()
+    expect(await response.text()).toBe('data: ok\n\n')
+  })
+
+  it('does not wrap a 204 response with a body', async () => {
+    const fetch = fakeFetch({ 'DELETE /api/tasks/1': () => new Response(null, { status: 204 }) })
+    const response = await createApi({ fetch }).send('/api/tasks/1', { method: 'DELETE' })
+    expect(response.status).toBe(204)
   })
 
   it('sends a JSON body with its content type', async () => {
@@ -207,6 +298,7 @@ describe('query client', () => {
     expect(shouldRetry(2, new ApiError(500, 'INTERNAL', 'x'))).toBe(false)
     expect(shouldRetry(0, new ApiError(404, 'NOT_FOUND', 'x'))).toBe(false)
     expect(shouldRetry(0, new ApiError(0, 'NETWORK', 'x'))).toBe(true)
+    expect(shouldRetry(0, new ApiError(0, 'TIMEOUT', 'x'))).toBe(false)
   })
 
   it('invalidateAll marks tasks, counts, projects and labels stale and leaves the rest', async () => {
