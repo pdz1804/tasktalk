@@ -14,7 +14,7 @@ export function todayParam(): { today: string } {
 /** What a failed call becomes: one shape for every error body, status and lost connection. */
 export class ApiError extends Error {
   readonly status: number
-  readonly code: ErrorCode | 'NETWORK' | 'UNKNOWN'
+  readonly code: ErrorCode | 'NETWORK' | 'UNKNOWN' | 'TIMEOUT'
   readonly fields: FieldErrors | undefined
 
   constructor(
@@ -65,6 +65,46 @@ export interface ApiOptions {
    * (`INVALID_CREDENTIALS`) is not that: it reaches the form that sent it.
    */
   onUnauthenticated?: () => void
+}
+
+const CLIENT_DEADLINE_MS = 15_000
+
+async function readBodyBeforeDeadline(response: Response, deadline: number): Promise<ArrayBuffer> {
+  if (!response.body) return response.arrayBuffer()
+  const reader = response.body.getReader()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await new Promise<ArrayBuffer>((resolve, reject) => {
+      const chunks: Uint8Array[] = []
+      let size = 0
+      const timeout = () => {
+        void reader.cancel()
+        reject(new ApiError(0, 'TIMEOUT', 'The request took too long. Try again.'))
+      }
+      timer = setTimeout(timeout, deadline)
+      const read = (): void => {
+        void reader.read().then(({ done, value }) => {
+          if (done) {
+            const body = new Uint8Array(size)
+            let offset = 0
+            for (const chunk of chunks) {
+              body.set(chunk, offset)
+              offset += chunk.byteLength
+            }
+            resolve(body.buffer)
+            return
+          }
+          chunks.push(value)
+          size += value.byteLength
+          read()
+        }, reject)
+      }
+      read()
+    })
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+    reader.releaseLock()
+  }
 }
 
 // The same codes and shape as `errorBodySchema`, checked by hand: the 401 guard must never wait for
@@ -133,13 +173,48 @@ export function createApi(options: ApiOptions = {}) {
    * (the chat's `useChat`), so a 401 anywhere leads to sign-in.
    */
   const send: typeof fetch = async (input, init) => {
+    const target = typeof input === 'string' ? input : input.url
+    const isChat = target.includes('/api/chat')
+    const callerSignal = init?.signal ?? (typeof input === 'string' ? undefined : input.signal)
+    const controller = isChat ? undefined : new AbortController()
+    const startedAt = Date.now()
+    let callerAborted = false
+    const abort = () => {
+      callerAborted = true
+      controller?.abort()
+    }
+    callerSignal?.addEventListener('abort', abort, { once: true })
+    if (callerSignal?.aborted) abort()
+    const timeout = controller
+      ? setTimeout(() => controller.abort(), CLIENT_DEADLINE_MS)
+      : undefined
     let response: Response
     try {
-      response = await baseFetch(input, init)
+      response = await baseFetch(input, {
+        ...init,
+        ...(controller ? { signal: controller.signal } : {}),
+      })
+      if (controller) {
+        const remaining = Math.max(1, CLIENT_DEADLINE_MS - (Date.now() - startedAt))
+        const body = await readBodyBeforeDeadline(response, remaining)
+        response = new Response(body, {
+          status: response.status,
+          statusText: response.statusText,
+          headers: response.headers,
+        })
+      }
     } catch (error) {
       // A request the caller cancelled is not a network failure.
+      if (error instanceof ApiError && error.code === 'TIMEOUT') throw error
+      if (callerAborted) throw new DOMException('Aborted', 'AbortError')
+      if (controller?.signal.aborted) {
+        throw new ApiError(0, 'TIMEOUT', 'The request took too long. Try again.')
+      }
       if (error instanceof DOMException && error.name === 'AbortError') throw error
       throw new ApiError(0, 'NETWORK', UNREACHABLE)
+    } finally {
+      if (timeout !== undefined) clearTimeout(timeout)
+      callerSignal?.removeEventListener('abort', abort)
     }
     if (response.status === 401) {
       const body = await readErrorBody(response)

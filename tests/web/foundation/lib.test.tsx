@@ -207,6 +207,7 @@ describe('query client', () => {
     expect(shouldRetry(2, new ApiError(500, 'INTERNAL', 'x'))).toBe(false)
     expect(shouldRetry(0, new ApiError(404, 'NOT_FOUND', 'x'))).toBe(false)
     expect(shouldRetry(0, new ApiError(0, 'NETWORK', 'x'))).toBe(true)
+    expect(shouldRetry(0, new ApiError(0, 'TIMEOUT', 'x'))).toBe(false)
   })
 
   it('invalidateAll marks tasks, counts, projects and labels stale and leaves the rest', async () => {
