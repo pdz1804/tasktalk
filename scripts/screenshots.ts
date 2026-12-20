@@ -135,6 +135,25 @@ async function shot(page: Page, name: string, theme: Theme): Promise<void> {
   console.log(`wrote ${path}`)
 }
 
+async function scrollMainToTop(page: Page): Promise<void> {
+  await page.locator('#main').evaluate((main) => {
+    main.scrollTop = 0
+  })
+}
+
+async function scrollMainToBottom(page: Page): Promise<void> {
+  // A viewport height change reaches layout a frame later; scrolling before then stops short.
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve(undefined)))
+      }),
+  )
+  await page.locator('#main').evaluate((main) => {
+    main.scrollTop = main.scrollHeight
+  })
+}
+
 async function capture(browser: Browser, theme: Theme): Promise<void> {
   // Every theme starts from the same data, so the two sets show the same thing.
   removeDatabase()
@@ -154,6 +173,50 @@ async function capture(browser: Browser, theme: Theme): Promise<void> {
     await chat(page)
     await shot(page, 'desktop', theme)
 
+    // A little more height shows the whole editor of the seeded repeating task with its checklist.
+    await page.setViewportSize({ width: sizes.desktop.width, height: 960 })
+    await page.getByRole('button', { name: 'Edit details of Review weekly priorities' }).click()
+    const taskDialog = page.getByRole('dialog', { name: 'Edit task' })
+    await taskDialog.getByRole('list', { name: 'Checklist items' }).waitFor()
+    await shot(page, 'task-dialog', theme)
+    await taskDialog.getByRole('button', { name: 'Cancel' }).click()
+    await taskDialog.waitFor({ state: 'detached' })
+    await page.setViewportSize(sizes.desktop)
+    await scrollMainToTop(page)
+
+    // The palette searches projects, actions and tasks in one list.
+    await page.keyboard.press('Control+K')
+    const palette = page.getByRole('dialog', { name: 'Command palette' })
+    await palette.getByRole('combobox').fill('cl')
+    await palette.getByRole('option', { name: /Sort the winter clothes/ }).waitFor()
+    await shot(page, 'palette', theme)
+    await page.keyboard.press('Escape')
+    await palette.waitFor({ state: 'detached' })
+
+    // Select mode shows one toolbar for the chosen tasks.
+    await page.getByRole('button', { name: 'Select', exact: true }).click()
+    await page.getByRole('checkbox', { name: 'Select Buy oat milk and bread' }).click()
+    await page.getByRole('checkbox', { name: 'Select Review weekly priorities' }).click()
+    await page.getByRole('toolbar', { name: 'Bulk actions' }).getByText('2 selected').waitFor()
+    await scrollMainToTop(page)
+    await shot(page, 'bulk', theme)
+    await page.getByRole('button', { name: 'Done selecting' }).click()
+
+    // Today shows its progress ring and the tasks due across the day.
+    await page
+      .locator('#sidebar')
+      .getByRole('link', { name: /^Today/ })
+      .click()
+    await page.getByRole('heading', { level: 1, name: 'Today' }).waitFor()
+    await page.getByRole('progressbar', { name: 'Today progress' }).waitFor()
+    await scrollMainToTop(page)
+    await shot(page, 'today', theme)
+    await page
+      .locator('#sidebar')
+      .getByRole('link', { name: /^Inbox/ })
+      .click()
+    await page.getByRole('heading', { level: 1, name: 'Inbox' }).waitFor()
+
     // A narrower window keeps the conversation: the chat becomes a panel that is opened.
     await page.setViewportSize(sizes.tablet)
     await page.getByRole('button', { name: 'Chat', exact: true }).click()
@@ -161,6 +224,7 @@ async function capture(browser: Browser, theme: Theme): Promise<void> {
 
     await page.getByRole('button', { name: 'Close chat' }).click()
     await page.setViewportSize(sizes.phone)
+    await scrollMainToTop(page)
     await shot(page, 'phone-tasks', theme)
     await page
       .getByRole('navigation', { name: 'Panels' })
@@ -172,6 +236,18 @@ async function capture(browser: Browser, theme: Theme): Promise<void> {
       list.scrollTop = list.scrollHeight
     })
     await shot(page, 'phone-chat', theme)
+
+    // Settings at tablet width, where the sidebar and the settings column fit without the chat. The
+    // height is chosen for each picture so a section starts and ends on its own edges.
+    await page.setViewportSize({ width: sizes.tablet.width, height: 730 })
+    await page.goto(`${ORIGIN}/settings`)
+    await page.getByRole('heading', { level: 1, name: 'Settings' }).waitFor()
+    await page.getByRole('list', { name: 'Sessions' }).waitFor()
+    await scrollMainToTop(page)
+    await shot(page, 'settings-account', theme)
+    await page.setViewportSize({ width: sizes.tablet.width, height: 630 })
+    await scrollMainToBottom(page)
+    await shot(page, 'settings-data', theme)
     await context.close()
   } finally {
     server.kill()
