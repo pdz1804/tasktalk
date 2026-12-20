@@ -72,6 +72,17 @@ function NameForm({
     }
     void run(async () => {
       setErrors({})
+      let beforeIds: Set<string> | null = null
+      if (!project) {
+        try {
+          const list = await readProjects()
+          beforeIds = new Set(
+            list.filter((item) => sameName(item.name, parsed.data.name)).map((item) => item.id),
+          )
+        } catch {
+          // Without the list read before saving, a later check cannot tell a new project from an old one.
+        }
+      }
       try {
         await send()
       } catch (error) {
@@ -86,7 +97,11 @@ function NameForm({
               }
               return current.name === parsed.data.name ? 'applied' : 'not-applied'
             }
-            return list.some((item) => sameName(item.name, parsed.data.name))
+            if (beforeIds === null) {
+              throw new Error('The project list could not be read before saving.')
+            }
+            const seen = beforeIds
+            return list.some((item) => sameName(item.name, parsed.data.name) && !seen.has(item.id))
               ? 'applied'
               : 'not-applied'
           },

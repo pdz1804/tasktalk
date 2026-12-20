@@ -224,13 +224,27 @@ export function TaskForm({
     }
     void run(async () => {
       setErrors({})
+      let beforeIds: Set<string> | null = null
+      try {
+        const tasks = await readTaskList()
+        beforeIds = new Set(
+          tasks.filter((item) => matchesCreate(item, parsed.data, inboxId)).map((item) => item.id),
+        )
+      } catch {
+        // Without the list read before saving, a later check cannot tell a new task from an old one.
+      }
       try {
         await send()
       } catch (error) {
         const plan = {
           check: async (): Promise<CheckOutcome> => {
+            if (beforeIds === null)
+              throw new Error('The task list could not be read before saving.')
+            const seen = beforeIds
             const tasks = await readTaskList()
-            return tasks.some((item) => matchesCreate(item, parsed.data, inboxId))
+            return tasks.some(
+              (item) => matchesCreate(item, parsed.data, inboxId) && !seen.has(item.id),
+            )
               ? 'applied'
               : 'not-applied'
           },
