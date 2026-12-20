@@ -64,7 +64,7 @@ export function Checklist({ taskId, onGone }: { taskId: string; onGone?: () => v
       return
     }
     addInput.current?.focus({ preventScroll: true })
-  }, [items, editingId])
+  }, [query.data, editingId])
 
   function nextItemId(id: string): string | null {
     const current = cache()
