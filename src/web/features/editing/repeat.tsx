@@ -103,9 +103,11 @@ export function RepeatField({ state, onChange, hasDueDate, disabled, error }: Re
   const weekly = state.kind === 'weekly'
   const monthly = state.kind === 'monthly'
   const interval = state.kind === 'interval'
+  const dayErrorId = `${baseId}-day-error`
+  const daysErrorId = `${baseId}-days-error`
 
   return (
-    <Field label="Repeat" error={error}>
+    <Field label="Repeat" error={monthly || interval ? undefined : error}>
       {(control) => (
         <div className="flex min-w-0 flex-col gap-2">
           <Select
@@ -169,8 +171,14 @@ export function RepeatField({ state, onChange, hasDueDate, disabled, error }: Re
                 disabled={off}
                 value={state.day}
                 aria-invalid={error !== undefined}
+                aria-describedby={error === undefined ? undefined : dayErrorId}
                 onChange={(event) => onChange({ ...state, day: event.target.value })}
               />
+              {error !== undefined && (
+                <p id={dayErrorId} role="alert" className="text-danger">
+                  {error}
+                </p>
+              )}
               <p className="text-xs text-fg-muted">
                 Days past the end of a month use that month&apos;s last day.
               </p>
@@ -190,8 +198,14 @@ export function RepeatField({ state, onChange, hasDueDate, disabled, error }: Re
                 disabled={off}
                 value={state.days}
                 aria-invalid={error !== undefined}
+                aria-describedby={error === undefined ? undefined : daysErrorId}
                 onChange={(event) => onChange({ ...state, days: event.target.value })}
               />
+              {error !== undefined && (
+                <p id={daysErrorId} role="alert" className="text-danger">
+                  {error}
+                </p>
+              )}
             </div>
           )}
         </div>

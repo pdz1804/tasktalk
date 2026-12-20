@@ -214,9 +214,12 @@ describe('task repeat rules', () => {
     expect(t.sent('POST')).toEqual([])
 
     await chooseRepeat(t, 'Monthly')
-    await t.user.type(screen.getByLabelText('Day of month'), '32')
+    const day = screen.getByLabelText('Day of month')
+    await t.user.type(day, '32')
     await t.user.click(button('Add task'))
 
+    expect(day).toHaveAttribute('aria-invalid', 'true')
+    expect(day).toHaveAccessibleDescription('Choose a day from 1 to 31.')
     expect(screen.getByRole('alert')).toHaveTextContent('Choose a day from 1 to 31.')
     expect(t.sent('POST')).toEqual([])
   })
@@ -227,9 +230,12 @@ describe('task repeat rules', () => {
     await t.user.type(box('Title'), 'Water plants')
     await t.user.type(screen.getByLabelText('Due date'), '2026-03-07')
     await chooseRepeat(t, 'Every N days')
-    await t.user.type(screen.getByLabelText('Number of days'), '366')
+    const days = screen.getByLabelText('Number of days')
+    await t.user.type(days, '366')
     await t.user.click(button('Add task'))
 
+    expect(days).toHaveAttribute('aria-invalid', 'true')
+    expect(days).toHaveAccessibleDescription('Choose from 1 to 365 days.')
     expect(screen.getByRole('alert')).toHaveTextContent('Choose from 1 to 365 days.')
     expect(t.sent('POST')).toEqual([])
   })
