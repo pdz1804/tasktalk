@@ -1,8 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { ChevronsUpDown, LogOut, Monitor, Moon, Sun, User } from 'lucide-react'
+import { ChevronsUpDown, LogOut, Monitor, Moon, Settings, Sun, User } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { apiFetch } from '../../lib/api.ts'
 import { useMe } from '../../lib/use-me.ts'
+import { useRegistry } from '../../registry.ts'
 import { themeChoices } from '../../theme/theme.ts'
 import type { ThemeChoice } from '../../theme/theme.ts'
 import { useTheme } from '../../theme/theme-provider.tsx'
@@ -31,7 +32,9 @@ export function AccountMenu() {
   const { choice, setChoice } = useTheme()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
+  const { routes } = useRegistry()
   const email = me.data?.email
+  const hasSettings = routes.some((route) => route.path === '/settings')
 
   async function signOut() {
     try {
@@ -84,6 +87,12 @@ export function AccountMenu() {
           })}
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
+        {hasSettings && (
+          <DropdownMenuItem onSelect={() => void navigate('/settings')}>
+            <Settings className="size-4 text-fg-muted" aria-hidden />
+            Settings
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={() => void signOut()}>
           <LogOut className="size-4 text-fg-muted" aria-hidden />
           Sign out

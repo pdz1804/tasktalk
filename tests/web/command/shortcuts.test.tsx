@@ -120,7 +120,7 @@ describe('real command feature', () => {
     expect(fetch.calls.some((call) => call.path === '/api/projects')).toBe(true)
   })
 
-  it('filters commands, navigates projects and labels, and conditionally omits Settings', async () => {
+  it('filters commands, navigates projects and labels, and opens Settings', async () => {
     const user = userEvent.setup()
     const { router } = renderRealApp()
     await screen.findByRole('complementary', { name: 'Sidebar' })
@@ -140,7 +140,8 @@ describe('real command feature', () => {
     await user.click(await screen.findByRole('option', { name: /Urgent Label/ }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/labels/label-1'))
     await user.keyboard('{Control>}k{/Control}')
-    expect(screen.queryByRole('option', { name: /Settings/ })).toBeNull()
+    await user.click(await screen.findByRole('option', { name: /Settings/ }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings'))
   })
 
   it('queries open and completed tasks globally with status all and reveals a selected task', async () => {
