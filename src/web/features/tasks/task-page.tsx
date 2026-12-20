@@ -114,7 +114,10 @@ function Missing({ what }: { what: 'Project' | 'Label' }) {
 }
 
 function DropTarget({ target, label }: { target: TaskDropTarget; label: string }) {
-  const { setNodeRef, isOver } = useDroppable({ id: taskDropTargetId(target, 'list') })
+  const { setNodeRef, isOver } = useDroppable({
+    id: taskDropTargetId(target, 'list'),
+    data: { label },
+  })
   return (
     <span
       ref={setNodeRef}
@@ -439,7 +442,8 @@ export function TaskPage({ spec }: { spec: ViewSpec }) {
           </Button>
           <Select
             aria-label="Move selected to"
-            className="w-auto"
+            // Radix drops a class on its value span, so shortening it is done from the trigger.
+            className="w-auto max-w-40 [&>span:first-child]:min-w-0 [&>span:first-child]:truncate"
             placeholder="Move to"
             options={(projects.data ?? []).map((project) => ({
               value: project.id,
