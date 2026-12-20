@@ -1,9 +1,9 @@
 ---
 title: v0.3.0, productivity and account
-status: ready
+status: done
 release: v0.3.0
 created: 2026-12-17
-updated: 2026-12-17
+updated: 2026-12-20
 specs: [0003]
 decisions: [0009]
 ---
