@@ -1,5 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { addDays } from '../src/shared/dates.ts'
+import { limits } from '../src/shared/limits.ts'
+import { CLIENT_DEADLINE_MS } from '../src/web/lib/api.ts'
 import {
   Api,
   expect,
@@ -74,22 +76,65 @@ test('J19 two sessions, password change, revoke, delete account and isolation', 
     expect(exported.labels).toEqual([])
     expect(exported.projects.filter((item) => item.isInbox)).toHaveLength(1)
 
+    const theirProject = await b.api.addProject('Their allotment')
+    const theirTask = await b.api.addTask({
+      title: 'Their private task',
+      projectId: theirProject.id,
+      dueDate: today(),
+      labels: ['b-private'],
+    })
+    const theirLabels = (await (await b.api.get('/labels')).json()) as {
+      id: string
+      name: string
+    }[]
+
+    expect((await account.api.get(`/tasks/${theirTask.id}`)).status()).toBe(404)
+    const mine = (await (await account.api.get('/export?format=json')).json()) as {
+      projects: { name: string }[]
+      labels: { name: string }[]
+      tasks: { title: string }[]
+    }
+    expect(mine.tasks.map((item) => item.title)).not.toContain('Their private task')
+    expect(mine.projects.map((item) => item.name)).not.toContain('Their allotment')
+    expect(mine.labels.map((item) => item.name)).not.toContain('b-private')
+    await page.goto('/today')
+    await expect(row(page, 'A private task')).toBeVisible()
+    await expect(page.locator('body')).not.toContainText('Their private task')
+    await expect(sidebar(page)).not.toContainText('Their allotment')
+    await expect(sidebar(page)).not.toContainText('b-private')
+    await page.goto(`/projects/${theirProject.id}`)
+    await expect(main(page).getByRole('heading', { name: 'Project not found' })).toBeVisible()
+    const theirLabel = theirLabels.find((item) => item.name === 'b-private')
+    expect(theirLabel).toBeTruthy()
+    await page.goto(`/labels/${theirLabel!.id}`)
+    await expect(main(page).getByRole('heading', { name: 'Label not found' })).toBeVisible()
+
     expect(otherErrors).toEqual([])
     await other.close()
   })
 
-  await page.goto('/today')
-  await expect(row(page, 'A private task')).toBeVisible()
-
   await page.goto('/settings')
   const passwordSection = page.getByRole('region', { name: 'Change password' })
+  const sessions = page.getByRole('region', { name: 'Sessions' })
+  await test.step('a wrong current password keeps the sessions', async () => {
+    await passwordSection.getByLabel('Current password').fill('wrong-made-up-pass-0000')
+    await passwordSection.getByLabel('New password').fill(newPassword)
+    await passwordSection.getByRole('button', { name: 'Change password' }).click()
+    await expect(passwordSection.getByRole('alert')).toHaveText('Incorrect password.')
+    await expect(page).toHaveURL('/settings')
+    await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible()
+    await expect(sessions.getByRole('listitem')).toHaveCount(2)
+    await secondPage.reload()
+    await expect(secondPage).toHaveURL('/inbox')
+    await expect(main(secondPage).getByRole('heading', { name: 'Inbox', level: 1 })).toBeVisible()
+  })
+
   await passwordSection.getByLabel('Current password').fill(PASSWORD)
   await passwordSection.getByLabel('New password').fill(newPassword)
   await passwordSection.getByRole('button', { name: 'Change password' }).click()
   await expect(passwordSection.getByRole('status')).toHaveText(
     'Password changed. Your other sessions have been signed out.',
   )
-  const sessions = page.getByRole('region', { name: 'Sessions' })
   await expect(sessions.getByRole('listitem')).toHaveCount(1)
 
   await secondPage.reload()
@@ -239,6 +284,21 @@ test('J20 export and mapped import', async ({ page, context, browser, baseURL })
   const after = (await (await b.api.get('/export?format=json')).json()) as { tasks: unknown[] }
   expect(after.tasks).toHaveLength(2)
 
+  await badData.getByLabel('Import file').setInputFiles({
+    name: 'oversized.json',
+    mimeType: 'application/json',
+    buffer: Buffer.alloc(limits.importBytes + 1, 0x20),
+  })
+  await expect(badData.getByText('Selected: oversized.json')).toBeVisible()
+  const oversizedAlert = badData.getByRole('alert')
+  await expect(oversizedAlert).toContainText('is over the 1 MiB')
+  await expect(oversizedAlert).toContainText('limit for one import')
+  await expect(badData.getByRole('button', { name: 'Import', exact: true })).toBeDisabled()
+  const unchanged = (await (await b.api.get('/export?format=json')).json()) as {
+    tasks: unknown[]
+  }
+  expect(unchanged.tasks).toHaveLength(2)
+
   expect(freshErrors).toEqual([])
   await fresh.close()
 })
@@ -261,6 +321,7 @@ test('J21 local-day progress and timeout recovery', async ({ browser, baseURL })
     // No due date: it counts in doneToday only when the completion instant falls on the local day.
     await api.addTask({ title: 'Finished today task' })
     await api.addTask({ title: 'Open today task', dueDate: localToday })
+    await api.addTask({ title: 'Overdue task', dueDate: addDays(localToday, -1) })
     await api.addTask({ title: 'Tomorrow task', dueDate: localTomorrow })
 
     await page.goto('/inbox')
@@ -268,32 +329,43 @@ test('J21 local-day progress and timeout recovery', async ({ browser, baseURL })
     await expect(row(page, 'Finished today task')).toHaveCount(0)
 
     await page.goto('/today')
-    await expect(rows(page)).toHaveCount(1)
+    await expect(rows(page)).toHaveCount(2)
     await expect(row(page, 'Open today task')).toBeVisible()
+    await expect(row(page, 'Overdue task')).toBeVisible()
     const progress = main(page).getByRole('progressbar', { name: 'Today progress' })
-    await expect(progress).toHaveAttribute('aria-valuetext', '1 of 2')
+    await expect(progress).toHaveAttribute('aria-valuetext', '1 of 3')
     await expect(progress).toHaveAttribute('aria-valuenow', '1')
     await page.reload()
     await expect(main(page).getByRole('progressbar', { name: 'Today progress' })).toHaveAttribute(
       'aria-valuetext',
-      '1 of 2',
+      '1 of 3',
     )
   })
 
   await test.step('a timed-out write keeps values and Try again checks the server first', async () => {
     await page.goto('/inbox')
     const posts: string[] = []
+    const checks: string[] = []
     page.on('request', (request) => {
-      if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/tasks') {
+      const url = new URL(request.url())
+      if (request.method() === 'POST' && url.pathname === '/api/tasks') {
         posts.push(request.url())
       }
+      if (
+        request.method() === 'GET' &&
+        url.pathname === '/api/tasks' &&
+        url.searchParams.get('status') === 'all' &&
+        url.searchParams.get('q') === 'Call the plumber'
+      ) {
+        checks.push(request.url())
+      }
     })
-    // Holds the one create past the client's 15-second deadline, then aborts it so it never lands.
+    // Holds the one create past the client's deadline, then aborts it so it never lands.
     await page.route(
       (url) => url.pathname === '/api/tasks' && url.search === '',
       async (route) => {
         if (route.request().method() !== 'POST') return route.continue()
-        await new Promise((resolve) => setTimeout(resolve, 16_000))
+        await new Promise((resolve) => setTimeout(resolve, CLIENT_DEADLINE_MS + 1_000))
         await route.abort().catch(() => {})
       },
       { times: 1 },
@@ -306,7 +378,7 @@ test('J21 local-day progress and timeout recovery', async ({ browser, baseURL })
     await main(page).getByRole('button', { name: 'Quick add' }).click()
 
     const unknown = main(page).getByRole('alert').filter({ hasText: 'The outcome is unknown' })
-    await expect(unknown).toBeVisible({ timeout: 25_000 })
+    await expect(unknown).toBeVisible({ timeout: CLIENT_DEADLINE_MS + 10_000 })
     await expect(title).toHaveValue('Call the plumber')
     await expect(due).toHaveValue(localToday)
     await expect(main(page).getByRole('combobox', { name: 'Quick add priority' })).toHaveText(
@@ -314,10 +386,14 @@ test('J21 local-day progress and timeout recovery', async ({ browser, baseURL })
     )
     await expect(main(page).getByRole('button', { name: 'Resubmit' })).toHaveCount(0)
     expect(posts).toHaveLength(1)
+    // The read taken before sending to remember matching ids, not yet a recovery check.
+    expect(checks).toHaveLength(1)
 
+    const checksBefore = checks.length
     await main(page).getByRole('button', { name: 'Try again' }).click()
     await expect(main(page).getByRole('alert')).toHaveText('The change was not saved.')
     expect(posts).toHaveLength(1)
+    expect(checks).toHaveLength(checksBefore + 1)
 
     await main(page).getByRole('button', { name: 'Resubmit' }).click()
     await expect(row(page, 'Call the plumber')).toBeVisible()
