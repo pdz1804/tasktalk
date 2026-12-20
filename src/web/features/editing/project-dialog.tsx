@@ -15,7 +15,10 @@ import { useProjects } from './data.ts'
 import { Field, FormError } from './field.tsx'
 import { schemaErrors, serverErrors } from './form-errors.ts'
 import type { FormErrors } from './form-errors.ts'
+import { sameName } from './labels.ts'
 import { LoadingFields } from './loading.tsx'
+import { TimeoutNotice, useTimeoutRetry } from './retry.tsx'
+import type { CheckOutcome } from './retry.tsx'
 import { useSubmit } from './use-submit.ts'
 import type { Submit } from './use-submit.ts'
 
@@ -23,6 +26,10 @@ type ProjectRequest = Extract<DialogRequest, { kind: 'project' }>
 type ExistingRequest = Extract<ProjectRequest, { mode: 'rename' | 'delete' }>
 
 const titles = { create: 'New project', rename: 'Rename project', delete: 'Delete project' }
+
+async function readProjects(): Promise<Project[]> {
+  return unwrap(await api.api.projects.$get())
+}
 
 function NameForm({
   request,
@@ -36,37 +43,88 @@ function NameForm({
 }) {
   const saved = useSaved(request)
   const gone = useGone(request)
+  const recovery = useTimeoutRetry()
   const [initialName] = useState(project?.name ?? '')
   const [name, setName] = useState(initialName)
   const [errors, setErrors] = useState<FormErrors>({})
+  const disabled = pending || recovery.active || recovery.busy
 
   function save(event: FormEvent) {
     event.preventDefault()
+    if (recovery.active || recovery.busy) return
     const parsed = createProjectInputSchema.safeParse({ name })
     if (!parsed.success) return setErrors(schemaErrors(parsed.error, ['name']))
     if (project && parsed.data.name === initialName) return closeRequest(request)
+    const send = async () => {
+      await unwrap(
+        project
+          ? await api.api.projects[':id'].$patch({
+              param: { id: project.id },
+              json: parsed.data,
+            })
+          : await api.api.projects.$post({ json: parsed.data }),
+      )
+      saved()
+    }
+    const fail = (error: unknown) => {
+      if (project && isNotFound(error)) return gone('Project')
+      setErrors(serverErrors(error, ['name']))
+    }
     void run(async () => {
       setErrors({})
+      let beforeIds: Set<string> | null = null
+      if (!project) {
+        try {
+          const list = await readProjects()
+          beforeIds = new Set(
+            list.filter((item) => sameName(item.name, parsed.data.name)).map((item) => item.id),
+          )
+        } catch {
+          // Without the list read before saving, a later check cannot tell a new project from an old one.
+        }
+      }
       try {
-        await unwrap(
-          project
-            ? await api.api.projects[':id'].$patch({
-                param: { id: project.id },
-                json: parsed.data,
-              })
-            : await api.api.projects.$post({ json: parsed.data }),
-        )
-        saved()
+        await send()
       } catch (error) {
-        if (project && isNotFound(error)) return gone('Project')
-        setErrors(serverErrors(error, ['name']))
+        const seen = beforeIds
+        const renaming = project
+        let check: (() => Promise<CheckOutcome>) | undefined
+        if (renaming) {
+          check = async () => {
+            const list = await readProjects()
+            const current = list.find((item) => item.id === renaming.id)
+            if (!current) {
+              gone('Project')
+              return 'handled'
+            }
+            return current.name === parsed.data.name ? 'applied' : 'not-applied'
+          }
+        } else if (seen !== null) {
+          const seenIds = seen
+          check = async () => {
+            const list = await readProjects()
+            return list.some(
+              (item) => sameName(item.name, parsed.data.name) && !seenIds.has(item.id),
+            )
+              ? 'applied'
+              : 'not-applied'
+          }
+        }
+        const plan = {
+          ...(check === undefined ? {} : { check }),
+          applied: () => saved(),
+          resubmit: send,
+          failed: fail,
+        }
+        if (recovery.catchWrite(error, plan)) return
+        fail(error)
       }
     })
   }
 
   return (
     <form noValidate onSubmit={save}>
-      <fieldset disabled={pending} className="flex min-w-0 flex-col gap-3">
+      <fieldset disabled={pending || recovery.active} className="flex min-w-0 flex-col gap-3">
         <Field label="Name" error={errors.name}>
           {(control) => (
             <Input
@@ -77,14 +135,21 @@ function NameForm({
             />
           )}
         </Field>
-        <FormError message={errors.form} />
-        <div className="mt-1 flex flex-wrap justify-end gap-2">
-          <Button onClick={() => closeRequest(request)}>Cancel</Button>
-          <Button type="submit" variant="primary">
-            {project ? 'Save' : 'Create'}
-          </Button>
-        </div>
       </fieldset>
+      <TimeoutNotice
+        recovery={recovery}
+        resubmitLabel={project ? 'Save again' : 'Create again'}
+        what="saved"
+      />
+      <FormError message={errors.form} />
+      <div className="mt-1 flex flex-wrap justify-end gap-2">
+        <Button disabled={pending || recovery.busy} onClick={() => closeRequest(request)}>
+          Cancel
+        </Button>
+        <Button type="submit" variant="primary" disabled={disabled}>
+          {project ? 'Save' : 'Create'}
+        </Button>
+      </div>
     </form>
   )
 }
@@ -108,6 +173,27 @@ function ExistingProject({ request }: { request: ExistingRequest }) {
   }, [missing, gone])
 
   if (project && !project.isInbox && request.mode === 'delete') {
+    const finishDelete = async () => {
+      after.current = 'page'
+      // The page of a deleted project has nothing to show. It has to be off the screen before
+      // the refresh, or its list is asked for again: without `flushSync` the new page is drawn
+      // later than `navigate` resolves.
+      if (shown === project.id) {
+        await navigate('/inbox', { replace: true, flushSync: true })
+        after.current = 'inbox'
+      }
+      saved()
+    }
+    const confirmDelete = async () => {
+      try {
+        await unwrap(await api.api.projects[':id'].$delete({ param: { id: project.id } }))
+      } catch (error) {
+        if (!isNotFound(error)) throw error
+        after.current = 'page'
+        return gone('Project')
+      }
+      await finishDelete()
+    }
     return (
       <ConfirmDialog
         title={`Delete "${project.name}"?`}
@@ -123,24 +209,12 @@ function ExistingProject({ request }: { request: ExistingRequest }) {
                 ? document.querySelector<HTMLElement>('#main h1')
                 : null) ?? document.getElementById('main'))
         }
-        onConfirm={async () => {
-          try {
-            await unwrap(await api.api.projects[':id'].$delete({ param: { id: project.id } }))
-          } catch (error) {
-            if (!isNotFound(error)) throw error
-            after.current = 'page'
-            return gone('Project')
-          }
-          after.current = 'page'
-          // The page of a deleted project has nothing to show. It has to be off the screen before
-          // the refresh, or its list is asked for again: without `flushSync` the new page is drawn
-          // later than `navigate` resolves.
-          if (shown === project.id) {
-            await navigate('/inbox', { replace: true, flushSync: true })
-            after.current = 'inbox'
-          }
-          saved()
+        onConfirm={confirmDelete}
+        check={async () => {
+          const list = await readProjects()
+          return list.some((item) => item.id === project.id) ? 'not-applied' : 'applied'
         }}
+        onApplied={finishDelete}
       />
     )
   }

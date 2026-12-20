@@ -1,5 +1,7 @@
 import { screen, waitFor } from '@testing-library/react'
+import type { ComponentProps } from 'react'
 import { describe, expect, it, vi } from 'vitest'
+import type { ConfirmDialog } from '../../../src/web/features/editing/confirm-dialog.tsx'
 import { apiFetch } from '../../../src/web/lib/api.ts'
 import { expectPieceAccessible } from '../foundation/helpers.tsx'
 import { failure, noContent, projects, setUp, setUpBrowser } from './helpers.tsx'
@@ -174,6 +176,27 @@ describe('project dialogs', () => {
     await t.user.click(await screen.findByRole('button', { name: 'Try again' }))
 
     expect(await nameBox()).toHaveValue('Home')
+  })
+})
+
+describe('confirm dialog recovery props', () => {
+  it('requires check and onApplied together', () => {
+    const check = async () => 'applied' as const
+    const onApplied = () => {}
+    const base = {
+      title: 'Delete?',
+      confirmLabel: 'Delete',
+      onConfirm: () => {},
+      onCancel: () => {},
+    }
+    const paired: ComponentProps<typeof ConfirmDialog> = { ...base, check, onApplied }
+    expect(paired.check).toBe(check)
+    // @ts-expect-error a check without onApplied could take a verified action as a cancel
+    const missingApplied: ComponentProps<typeof ConfirmDialog> = { ...base, check }
+    // @ts-expect-error onApplied without check has nothing to verify
+    const missingCheck: ComponentProps<typeof ConfirmDialog> = { ...base, onApplied }
+    expect(missingApplied).toBeDefined()
+    expect(missingCheck).toBeDefined()
   })
 })
 

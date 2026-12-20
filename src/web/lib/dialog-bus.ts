@@ -17,6 +17,13 @@ export type DialogRequest =
       /** Styles the confirm button as a destructive action. */
       destructive?: boolean
       onConfirm: () => void | Promise<void>
+      /**
+       * Reads server state after a timed-out action, so Try again can tell whether it already took
+       * effect before offering to run it again. Without one, the dialog says it could not check.
+       */
+      check?: () => Promise<'applied' | 'not-applied' | 'handled'>
+      /** Finishes the dialog when a timed-out action was found to have been applied after all. */
+      onApplied?: () => void | Promise<void>
     }
 
 export type DialogKind = DialogRequest['kind']

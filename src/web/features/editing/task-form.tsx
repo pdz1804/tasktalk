@@ -1,14 +1,17 @@
 import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { limits } from '../../../shared/limits.ts'
+import type { RecurrenceRule } from '../../../shared/recurrence.ts'
 import { createTaskInputSchema, priorities, updateTaskInputSchema } from '../../../shared/tasks.ts'
 import type { Priority, Task, UpdateTaskInput } from '../../../shared/tasks.ts'
 import { Button } from '../../components/ui/button.tsx'
-import { controlStyles, Input } from '../../components/ui/input.tsx'
+import { Input, controlStyles } from '../../components/ui/input.tsx'
 import { Select } from '../../components/ui/select.tsx'
-import { api, unwrap } from '../../lib/api.ts'
+import { api, todayParam, unwrap } from '../../lib/api.ts'
 import { cn } from '../../lib/cn.ts'
 import type { DialogRequest } from '../../lib/dialog-bus.ts'
-import { closeRequest, isNotFound, useGone, useSaved } from './close.ts'
+import { Checklist } from './checklist.tsx'
+import { closeRequest, isNotFound, readTask, useGone, useSaved } from './close.ts'
 import { ConfirmDialog } from './confirm-dialog.tsx'
 import { useLabels, useProjects } from './data.ts'
 import { Field, FormError } from './field.tsx'
@@ -16,11 +19,17 @@ import { schemaErrors, serverErrors } from './form-errors.ts'
 import type { FormErrors } from './form-errors.ts'
 import { LabelField } from './label-field.tsx'
 import { addLabel, sameName } from './labels.ts'
+import { RepeatField, buildRule, initialRepeat, sameRule } from './repeat.tsx'
+import type { RepeatState } from './repeat.tsx'
+import { TimeoutNotice, useTimeoutRetry } from './retry.tsx'
+import type { CheckOutcome } from './retry.tsx'
 import type { Submit } from './use-submit.ts'
 
 type TaskRequest = Extract<DialogRequest, { kind: 'task' }>
+type CreateValues = ReturnType<typeof createTaskInputSchema.parse>
+type UpdateValues = ReturnType<typeof updateTaskInputSchema.parse>
 
-const fieldNames = ['title', 'notes', 'dueDate', 'priority', 'projectId', 'labels']
+const fieldNames = ['title', 'notes', 'dueDate', 'priority', 'projectId', 'labels', 'recurrence']
 
 const priorityOptions = priorities.map((value) => ({
   value,
@@ -34,6 +43,7 @@ interface Values {
   priority: Priority
   projectId: string | undefined
   labels: string[]
+  recurrence: RecurrenceRule | null
 }
 
 const lines = (text: string) => text.replace(/\r\n?/g, '\n')
@@ -50,15 +60,52 @@ function changesTo(task: Task, values: Values): UpdateTaskInput {
     values.labels.length === task.labels.length &&
     values.labels.every((name) => task.labels.some((other) => sameName(name, other)))
   if (!sameLabels) changes.labels = values.labels
+  if (!sameRule(values.recurrence, task.recurrence)) changes.recurrence = values.recurrence
   return changes
+}
+
+function labelsMatch(actual: string[], wanted: readonly string[]): boolean {
+  return (
+    actual.length === wanted.length &&
+    wanted.every((name) => actual.some((other) => sameName(name, other)))
+  )
+}
+
+function matchesUpdate(task: Task, changes: UpdateValues): boolean {
+  if (changes.title !== undefined && task.title !== changes.title) return false
+  if (changes.notes !== undefined && task.notes !== changes.notes) return false
+  if (changes.dueDate !== undefined && task.dueDate !== changes.dueDate) return false
+  if (changes.priority !== undefined && task.priority !== changes.priority) return false
+  if (changes.projectId !== undefined && task.projectId !== changes.projectId) return false
+  if (changes.labels !== undefined && !labelsMatch(task.labels, changes.labels)) return false
+  if (changes.recurrence !== undefined && !sameRule(task.recurrence, changes.recurrence ?? null)) {
+    return false
+  }
+  return true
+}
+
+function matchesCreate(task: Task, input: CreateValues, inboxId: string | undefined): boolean {
+  if (task.title !== input.title) return false
+  if (task.notes !== (input.notes ?? null)) return false
+  if (task.dueDate !== (input.dueDate ?? null)) return false
+  if (task.priority !== input.priority) return false
+  if (input.projectId !== undefined && task.projectId !== input.projectId) return false
+  if (input.projectId === undefined && inboxId !== undefined && task.projectId !== inboxId) {
+    return false
+  }
+  if (!labelsMatch(task.labels, input.labels ?? [])) return false
+  return sameRule(task.recurrence, input.recurrence ?? null)
+}
+
+async function readTaskList(): Promise<Task[]> {
+  return unwrap(await api.api.tasks.$get({ query: { ...todayParam(), status: 'all' } }))
 }
 
 async function taskStillExists(id: string): Promise<boolean> {
   try {
-    await unwrap(await api.api.tasks[':id'].$get({ param: { id } }))
+    return (await readTask(id)) !== null
+  } catch {
     return true
-  } catch (error) {
-    return !isNotFound(error)
   }
 }
 
@@ -75,6 +122,7 @@ export function TaskForm({
   const labelList = useLabels()
   const saved = useSaved(request)
   const gone = useGone(request)
+  const recovery = useTimeoutRetry()
 
   // What the form started from. A refetch while the dialog is open must not move it.
   const [initial] = useState(task)
@@ -85,6 +133,10 @@ export function TaskForm({
     initial?.projectId ?? (request.mode === 'create' ? request.projectId : undefined),
   )
   const [labels, setLabels] = useState(initial?.labels ?? [])
+  const [repeat, setRepeat] = useState<RepeatState>(() =>
+    initialRepeat(initial?.recurrence ?? null),
+  )
+  const [hasDueDate, setHasDueDate] = useState(Boolean(initial?.dueDate))
   const [draft, setDraft] = useState('')
   const [errors, setErrors] = useState<FormErrors>({})
   const [deleting, setDeleting] = useState(false)
@@ -93,6 +145,18 @@ export function TaskForm({
 
   const existingLabels = labelList.data?.map((label) => label.name) ?? []
   const inboxId = projects.data?.find((project) => project.isInbox)?.id
+  const locked = pending || recovery.active
+  const disabled = locked || recovery.busy
+
+  function clearRepeat() {
+    setRepeat(initialRepeat(null))
+    setErrors((old) => ({ ...old, recurrence: undefined }))
+  }
+
+  function changeRepeat(next: RepeatState) {
+    if (next.kind !== repeat.kind) setErrors((old) => ({ ...old, recurrence: undefined }))
+    setRepeat(next)
+  }
 
   function add(name: string) {
     const result = addLabel(labels, name, existingLabels)
@@ -104,6 +168,7 @@ export function TaskForm({
 
   function save(event: FormEvent) {
     event.preventDefault()
+    if (recovery.active || recovery.busy) return
     // A name typed but not yet added is meant to be on the task.
     const withDraft = addLabel(labels, draft, existingLabels)
     if ('error' in withDraft) return setErrors({ labels: withDraft.error })
@@ -113,30 +178,83 @@ export function TaskForm({
     setLabels(withDraft.labels)
     setDraft('')
 
+    const dueDate = date.current?.value || null
+    let recurrence: RecurrenceRule | null = null
+    if (dueDate !== null) {
+      const built = buildRule(repeat)
+      if ('error' in built) return setErrors({ recurrence: built.error })
+      recurrence = built.rule
+    }
     const values: Values = {
       title,
       notes,
-      dueDate: date.current?.value || null,
+      dueDate,
       priority,
       projectId,
       labels: withDraft.labels,
+      recurrence,
     }
     if (initial) update(initial, values)
     else create(values)
   }
 
   function create(values: Values) {
-    const parsed = createTaskInputSchema.safeParse({ ...values, notes: values.notes || null })
+    const parsed = createTaskInputSchema.safeParse({
+      title: values.title,
+      notes: values.notes || null,
+      dueDate: values.dueDate,
+      priority: values.priority,
+      projectId: values.projectId,
+      labels: values.labels,
+      ...(values.recurrence === null ? {} : { recurrence: values.recurrence }),
+    })
     if (!parsed.success) return setErrors(schemaErrors(parsed.error, fieldNames))
+    const send = async () => {
+      await unwrap(await api.api.tasks.$post({ json: parsed.data }))
+      saved()
+    }
+    const fail = (error: unknown) => {
+      // A new task has no id to be missing: it is the project that has gone.
+      if (isNotFound(error)) return projectGone(error)
+      setErrors(serverErrors(error, fieldNames))
+    }
     void run(async () => {
       setErrors({})
+      let beforeIds: Set<string> | null = null
       try {
-        await unwrap(await api.api.tasks.$post({ json: parsed.data }))
-        saved()
+        const tasks = await readTaskList()
+        beforeIds = new Set(
+          tasks.filter((item) => matchesCreate(item, parsed.data, inboxId)).map((item) => item.id),
+        )
+      } catch {
+        // Without the list read before saving, a later check cannot tell a new task from an old one.
+      }
+      try {
+        await send()
       } catch (error) {
-        // A new task has no id to be missing: it is the project that has gone.
-        if (isNotFound(error)) return projectGone(error)
-        setErrors(serverErrors(error, fieldNames))
+        const seen = beforeIds
+        const plan =
+          seen === null
+            ? {
+                applied: () => saved(),
+                resubmit: send,
+                failed: fail,
+              }
+            : {
+                check: async (): Promise<CheckOutcome> => {
+                  const tasks = await readTaskList()
+                  return tasks.some(
+                    (item) => matchesCreate(item, parsed.data, inboxId) && !seen.has(item.id),
+                  )
+                    ? 'applied'
+                    : 'not-applied'
+                },
+                applied: () => saved(),
+                resubmit: send,
+                failed: fail,
+              }
+        if (recovery.catchWrite(error, plan)) return
+        fail(error)
       }
     })
   }
@@ -146,20 +264,38 @@ export function TaskForm({
     if (Object.keys(changes).length === 0) return closeRequest(request)
     const parsed = updateTaskInputSchema.safeParse(changes)
     if (!parsed.success) return setErrors(schemaErrors(parsed.error, fieldNames))
+    const send = async () => {
+      await unwrap(await api.api.tasks[':id'].$patch({ param: { id: from.id }, json: parsed.data }))
+      saved()
+    }
+    const fail = async (error: unknown) => {
+      if (!isNotFound(error)) return setErrors(serverErrors(error, fieldNames))
+      // A move can also fail because the chosen project has gone.
+      if (parsed.data.projectId !== undefined && (await taskStillExists(from.id))) {
+        return projectGone(error)
+      }
+      gone('Task')
+    }
     void run(async () => {
       setErrors({})
       try {
-        await unwrap(
-          await api.api.tasks[':id'].$patch({ param: { id: from.id }, json: parsed.data }),
-        )
-        saved()
+        await send()
       } catch (error) {
-        if (!isNotFound(error)) return setErrors(serverErrors(error, fieldNames))
-        // A move can also fail because the chosen project has gone.
-        if (changes.projectId !== undefined && (await taskStillExists(from.id))) {
-          return projectGone(error)
+        const plan = {
+          check: async (): Promise<CheckOutcome> => {
+            const current = await readTask(from.id)
+            if (!current) {
+              gone('Task')
+              return 'handled'
+            }
+            return matchesUpdate(current, parsed.data) ? 'applied' : 'not-applied'
+          },
+          applied: () => saved(),
+          resubmit: send,
+          failed: fail,
         }
-        gone('Task')
+        if (recovery.catchWrite(error, plan)) return
+        await fail(error)
       }
     })
   }
@@ -182,7 +318,7 @@ export function TaskForm({
 
   return (
     <form noValidate onSubmit={save}>
-      <fieldset disabled={pending} className="flex min-w-0 flex-col gap-3">
+      <fieldset disabled={locked} className="flex min-w-0 flex-col gap-3">
         <Field label="Title" error={errors.title}>
           {(control) => (
             <Input
@@ -216,12 +352,19 @@ export function TaskForm({
                   type="date"
                   className="tabular min-w-0 flex-1"
                   defaultValue={initial?.dueDate ?? ''}
+                  onChange={(event) => {
+                    const next = event.target.value
+                    setHasDueDate(next !== '')
+                    if (next === '') clearRepeat()
+                  }}
                 />
                 <Button
                   variant="ghost"
                   aria-label="Clear due date"
                   onClick={() => {
                     if (date.current) date.current.value = ''
+                    setHasDueDate(false)
+                    clearRepeat()
                   }}
                 >
                   Clear
@@ -234,7 +377,7 @@ export function TaskForm({
               <Select
                 {...control}
                 // A fieldset does not stop this list from opening.
-                disabled={pending}
+                disabled={locked}
                 options={priorityOptions}
                 value={priority}
                 onValueChange={(value) => setPriority(value as Priority)}
@@ -242,6 +385,13 @@ export function TaskForm({
             )}
           </Field>
         </div>
+        <RepeatField
+          state={repeat}
+          onChange={changeRepeat}
+          hasDueDate={hasDueDate}
+          disabled={locked}
+          error={errors.recurrence}
+        />
         <Field label="Project" error={errors.projectId}>
           {(control) => (
             <Select
@@ -250,7 +400,7 @@ export function TaskForm({
               className="[&>span:first-child]:min-w-0 [&>span:first-child]:truncate"
               options={(projects.data ?? []).map((item) => ({ value: item.id, label: item.name }))}
               value={projectId ?? inboxId ?? ''}
-              disabled={pending || !projects.data}
+              disabled={locked || !projects.data}
               onValueChange={setProjectId}
             />
           )}
@@ -270,32 +420,62 @@ export function TaskForm({
           onAdd={add}
           onRemove={(name) => setLabels(labels.filter((other) => other !== name))}
         />
-        <FormError message={errors.form} />
-        <div className="mt-1 flex flex-wrap gap-2">
-          {initial && (
-            <Button variant="ghost" className="text-danger" onClick={() => setDeleting(true)}>
-              Delete
-            </Button>
-          )}
-          <Button className="ml-auto" onClick={() => closeRequest(request)}>
-            Cancel
-          </Button>
-          <Button type="submit" variant="primary">
-            {initial ? 'Save' : 'Add task'}
-          </Button>
-        </div>
-        {initial && deleting && (
-          <ConfirmDialog
-            nested
-            title={`Delete "${initial.title}"?`}
-            description="This cannot be undone."
-            confirmLabel="Delete task"
-            destructive
-            onCancel={() => setDeleting(false)}
-            onConfirm={() => remove(initial.id)}
-          />
+        {initial ? (
+          <Checklist taskId={initial.id} onGone={() => gone('Task')} />
+        ) : (
+          <div className="flex min-w-0 flex-col gap-1">
+            <h3 className="font-display text-[0.95rem] text-fg-muted italic">Checklist</h3>
+            <p className="text-xs text-fg-muted">
+              Save the task, then add up to {limits.subtasksPerTask} checklist items of 1 to{' '}
+              {limits.subtaskTitle.max} characters.
+            </p>
+          </div>
         )}
       </fieldset>
+      <TimeoutNotice
+        recovery={recovery}
+        resubmitLabel={initial ? 'Save again' : 'Add task again'}
+        what="saved"
+      />
+      <FormError message={errors.form} />
+      <div className="mt-1 flex flex-wrap gap-2">
+        {initial && (
+          <Button
+            variant="ghost"
+            className="text-danger"
+            disabled={disabled}
+            onClick={() => setDeleting(true)}
+          >
+            Delete
+          </Button>
+        )}
+        <Button
+          className="ml-auto"
+          disabled={pending || recovery.busy}
+          onClick={() => closeRequest(request)}
+        >
+          Cancel
+        </Button>
+        <Button type="submit" variant="primary" disabled={disabled}>
+          {initial ? 'Save' : 'Add task'}
+        </Button>
+      </div>
+      {initial && deleting && (
+        <ConfirmDialog
+          nested
+          title={`Delete "${initial.title}"?`}
+          description="This cannot be undone."
+          confirmLabel="Delete task"
+          destructive
+          onCancel={() => setDeleting(false)}
+          onConfirm={() => remove(initial.id)}
+          check={async () => {
+            const current = await readTask(initial.id)
+            return current ? 'not-applied' : 'applied'
+          }}
+          onApplied={() => saved()}
+        />
+      )}
     </form>
   )
 }
