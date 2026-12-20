@@ -334,6 +334,183 @@ describe('task checklist', () => {
     expect(screen.queryByText(/outcome is unknown/i)).toBeNull()
   })
 
+  it('keeps a renamed item and checks the server before offering to rename it again', async () => {
+    const lost = timeout()
+    let patches = 0
+    let reads = 0
+    const t = await openWith([subtask({ id: 's1', title: 'Buy stamps' })], {
+      'GET /api/tasks/t1/subtasks': () => {
+        reads += 1
+        return Response.json([subtask({ id: 's1', title: 'Buy stamps' })])
+      },
+      'PATCH /api/tasks/t1/subtasks/s1': ({ body }) => {
+        patches += 1
+        if (patches === 1) return lost()
+        return Response.json(subtask({ id: 's1', title: (body as { title: string }).title }))
+      },
+    })
+    await t.user.click(button('Rename Buy stamps'))
+    const input = screen.getByRole('textbox', { name: 'New title for Buy stamps' })
+    await t.user.clear(input)
+    await t.user.type(input, 'Post letters')
+    await t.user.click(button('Save new title'))
+
+    expect(await screen.findByText(/outcome is unknown/i)).toBeInTheDocument()
+    expect(input).toHaveValue('Post letters')
+    expect(patches).toBe(1)
+
+    await t.user.click(button('Try again'))
+
+    expect(await screen.findByText(/does not have this change yet/i)).toBeInTheDocument()
+    expect(reads).toBe(2)
+    expect(patches).toBe(1)
+    expect(input).toHaveValue('Post letters')
+
+    await t.user.click(button('Rename again'))
+
+    expect(await within(list()).findByText('Post letters')).toBeInTheDocument()
+    expect(patches).toBe(2)
+    expect(screen.queryByRole('textbox', { name: 'New title for Buy stamps' })).toBeNull()
+  })
+
+  it('finishes a timed-out rename when the check finds the new title', async () => {
+    const lost = timeout()
+    let patches = 0
+    let saved = false
+    const t = await openWith([subtask({ id: 's1', title: 'Buy stamps' })], {
+      'GET /api/tasks/t1/subtasks': () =>
+        Response.json([subtask({ id: 's1', title: saved ? 'Post letters' : 'Buy stamps' })]),
+      'PATCH /api/tasks/t1/subtasks/s1': () => {
+        patches += 1
+        saved = true
+        return lost()
+      },
+    })
+    await t.user.click(button('Rename Buy stamps'))
+    const input = screen.getByRole('textbox', { name: 'New title for Buy stamps' })
+    await t.user.clear(input)
+    await t.user.type(input, 'Post letters')
+    await t.user.click(button('Save new title'))
+    await screen.findByText(/outcome is unknown/i)
+
+    await t.user.click(button('Try again'))
+
+    expect(await within(list()).findByText('Post letters')).toBeInTheDocument()
+    expect(patches).toBe(1)
+    expect(screen.queryByRole('textbox', { name: 'New title for Buy stamps' })).toBeNull()
+  })
+
+  it('keeps a tick and checks the server before offering to save it again', async () => {
+    const lost = timeout()
+    let patches = 0
+    let done = false
+    const t = await openWith([subtask({ id: 's1', title: 'Buy stamps' })], {
+      'GET /api/tasks/t1/subtasks': () =>
+        Response.json([subtask({ id: 's1', title: 'Buy stamps', done })]),
+      'PATCH /api/tasks/t1/subtasks/s1': ({ body }) => {
+        patches += 1
+        if (patches === 1) return lost()
+        done = (body as { done: boolean }).done
+        return Response.json(subtask({ id: 's1', title: 'Buy stamps', done }))
+      },
+    })
+    const checkbox = screen.getByRole('checkbox', { name: 'Buy stamps' })
+    await t.user.click(checkbox)
+
+    expect(await screen.findByText(/outcome is unknown/i)).toBeInTheDocument()
+    expect(patches).toBe(1)
+    expect(checkbox).not.toBeChecked()
+
+    await t.user.click(button('Try again'))
+
+    expect(await screen.findByText(/does not have this change yet/i)).toBeInTheDocument()
+    expect(patches).toBe(1)
+    expect(checkbox).not.toBeChecked()
+
+    await t.user.click(button('Save tick again'))
+
+    await waitFor(() => expect(checkbox).toBeChecked())
+    expect(patches).toBe(2)
+    expect(t.sent('PATCH')[1]?.body).toEqual({ done: true })
+  })
+
+  it('finishes a timed-out tick when the check finds it done', async () => {
+    const lost = timeout()
+    let patches = 0
+    let saved = false
+    const t = await openWith([subtask({ id: 's1', title: 'Buy stamps' })], {
+      'GET /api/tasks/t1/subtasks': () =>
+        Response.json([subtask({ id: 's1', title: 'Buy stamps', done: saved })]),
+      'PATCH /api/tasks/t1/subtasks/s1': () => {
+        patches += 1
+        saved = true
+        return lost()
+      },
+    })
+    const checkbox = screen.getByRole('checkbox', { name: 'Buy stamps' })
+    await t.user.click(checkbox)
+    await screen.findByText(/outcome is unknown/i)
+
+    await t.user.click(button('Try again'))
+
+    await waitFor(() => expect(checkbox).toBeChecked())
+    expect(patches).toBe(1)
+    expect(screen.queryByText(/outcome is unknown/i)).toBeNull()
+  })
+
+  it('keeps a deleted item and checks the server before offering to delete it again', async () => {
+    const lost = timeout()
+    let deletes = 0
+    let items = [subtask({ id: 's1', title: 'Buy stamps' })]
+    const t = await openWith([subtask({ id: 's1', title: 'Buy stamps' })], {
+      'GET /api/tasks/t1/subtasks': () => Response.json(items),
+      'DELETE /api/tasks/t1/subtasks/s1': () => {
+        deletes += 1
+        if (deletes === 1) return lost()
+        items = []
+        return noContent()
+      },
+    })
+    await t.user.click(button('Delete Buy stamps'))
+
+    expect(await screen.findByText(/outcome is unknown/i)).toBeInTheDocument()
+    expect(deletes).toBe(1)
+    expect(within(list()).getByText('Buy stamps')).toBeInTheDocument()
+
+    await t.user.click(button('Try again'))
+
+    expect(await screen.findByText(/does not have this change yet/i)).toBeInTheDocument()
+    expect(deletes).toBe(1)
+    expect(within(list()).getByText('Buy stamps')).toBeInTheDocument()
+
+    await t.user.click(button('Delete item again'))
+
+    await waitFor(() => expect(screen.queryByText('Buy stamps')).toBeNull())
+    expect(deletes).toBe(2)
+  })
+
+  it('finishes a timed-out delete when the check finds it gone', async () => {
+    const lost = timeout()
+    let deletes = 0
+    let items = [subtask({ id: 's1', title: 'Buy stamps' })]
+    const t = await openWith([subtask({ id: 's1', title: 'Buy stamps' })], {
+      'GET /api/tasks/t1/subtasks': () => Response.json(items),
+      'DELETE /api/tasks/t1/subtasks/s1': () => {
+        deletes += 1
+        items = []
+        return lost()
+      },
+    })
+    await t.user.click(button('Delete Buy stamps'))
+    await screen.findByText(/outcome is unknown/i)
+
+    await t.user.click(button('Try again'))
+
+    await waitFor(() => expect(screen.queryByText('Buy stamps')).toBeNull())
+    expect(deletes).toBe(1)
+    expect(screen.getByText('0 of 20 items')).toBeInTheDocument()
+  })
+
   it('renders item text as text only', async () => {
     const title = '<b>Not bold</b><img src=x onerror="window.hacked = true">'
     await openWith([subtask({ id: 's1', title })])
