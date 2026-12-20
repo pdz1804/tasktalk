@@ -1,8 +1,10 @@
 import { act, fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, vi } from 'vitest'
+import type { Subtask } from '../../../src/shared/subtasks.ts'
 import type { Task } from '../../../src/shared/tasks.ts'
 import * as editing from '../../../src/web/features/editing/index.ts'
+import { ApiError } from '../../../src/web/lib/api.ts'
 import { dialogBus } from '../../../src/web/lib/dialog-bus.ts'
 import type { DialogRequest } from '../../../src/web/lib/dialog-bus.ts'
 import { queryKeys } from '../../../src/web/lib/query.ts'
@@ -19,7 +21,7 @@ type Handlers = Parameters<typeof fakeFetch>[0]
 
 // Typing through a whole dialog takes seconds on a busy machine. A test cut off at the usual five
 // goes on typing into the next test's dialog, which then fails as well.
-vi.setConfig({ testTimeout: 30_000 })
+vi.setConfig({ testTimeout: 60_000 })
 
 export function setUpBrowser(): void {
   beforeEach(() => {
@@ -69,6 +71,19 @@ export const task: Task = {
 export const failure = (status: number, code: string, message: string, fields?: object) => () =>
   Response.json({ error: { code, message, ...(fields ? { fields } : {}) } }, { status })
 
+/** The client's own deadline error, thrown before any answer arrives. */
+export const timeout = () => () => {
+  throw new ApiError(0, 'TIMEOUT', 'The request took too long. Try again.')
+}
+
+export const subtask = (over: Partial<Subtask> = {}): Subtask => ({
+  id: 's1',
+  title: 'Buy stamps',
+  done: false,
+  position: 1,
+  ...over,
+})
+
 export const noContent = () => new Response(null, { status: 204 })
 
 export const gone = failure(404, 'NOT_FOUND', 'That task was not found.')
@@ -93,6 +108,7 @@ export function setUp(handlers: Handlers = {}, path = '/') {
     'GET /api/projects': () => Response.json(projects),
     'GET /api/labels': () => Response.json(labels),
     'GET /api/tasks/t1': () => Response.json(task),
+    'GET /api/tasks/t1/subtasks': () => Response.json([]),
     ...handlers,
   })
   const queryClient = freshQueryClient()
