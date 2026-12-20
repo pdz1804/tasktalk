@@ -43,14 +43,42 @@ for (const theme of ['light', 'dark'] as const) {
 
       const project = await api.addProject('Allotment')
       await api.addTask({ title: 'Pay the water bill', dueDate: addDays(today(), -1) })
-      await api.addTask({ title: 'Feed the cat', priority: 'urgent', labels: ['home'] })
+      await api.addTask({
+        title: 'Feed the cat',
+        dueDate: today(),
+        priority: 'urgent',
+        labels: ['home'],
+      })
       await page.reload()
       await expect(rows(page)).toHaveCount(2)
       await expectClean(page, 'list')
 
+      await main(page).getByRole('button', { name: 'Select', exact: true }).click()
+      const bulk = page.getByRole('toolbar', { name: 'Bulk actions' })
+      await expect(bulk).toBeVisible()
+      await main(page).getByRole('checkbox', { name: 'Select Feed the cat' }).click()
+      await expect(bulk).toContainText('1 selected')
+      await expectClean(page, 'bulk bar')
+      await main(page).getByRole('button', { name: 'Done selecting' }).click()
+      await expect(bulk).toHaveCount(0)
+
+      await page.keyboard.press('ControlOrMeta+k')
+      const palette = page.getByRole('dialog', { name: 'Command palette' })
+      await expect(palette).toBeVisible()
+      await expect(
+        palette.getByRole('combobox', { name: 'Search commands and tasks' }),
+      ).toBeFocused()
+      await expectClean(page, 'command palette')
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+
       await main(page).getByRole('button', { name: 'Edit details of Feed the cat' }).click()
       const dialog = page.getByRole('dialog', { name: 'Edit task' })
       await expect(dialog.getByLabel('Title')).toBeVisible()
+      await expect(dialog.getByText('0 of 20 items')).toBeVisible()
+      await dialog.getByRole('textbox', { name: 'New checklist item' }).fill('Buy cat food')
+      await dialog.getByRole('button', { name: 'Add item' }).click()
+      await expect(dialog.getByRole('checkbox', { name: 'Buy cat food' })).toBeVisible()
       await expectClean(page, 'task dialog')
       await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
       await expect(page.getByRole('dialog', { name: /^Delete/ })).toBeVisible()
