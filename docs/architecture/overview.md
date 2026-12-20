@@ -49,7 +49,7 @@ Constraints that cannot change: TypeScript on Node (`^22.22.2` or `>=24.15.0`; `
 | App wiring | `src/server/app.ts`, `src/server/index.ts` | `createApp` mounts all routes in one order and runs migrations; `index.ts` reads `.env` and listens | The `AppType` the browser client imports | every server part |
 | Operator script | `scripts/reset-password.ts` | Replaces a password and ends all sessions from the terminal (`npm run user:reset-password`) | The local reset path, with no HTTP route | database, auth hashing, shared |
 | Web foundation | `src/web/` (`components/`, `theme/`, `lib/`) | Tokens, light and dark, primitives, the three-pane shell with one drag context around sidebar and list, `hc` and `fetch` clients with the 15 s deadline, react-query, router, feature registry, lazy parts | The look and the slots features plug into | shared, the `AppType` |
-| Web features | `src/web/features/` | `auth`: sign-in and sign-up. `tasks`: views, groups, filters, quick add, select mode and bulk toolbar, drag and Move to, Today progress, row edit controls. `editing`: task dialog with notes, due date, priority, repeat rule and checklist; inline title and due edit; recovery notices. `chat`: the chat panel. `command`: command palette and shortcuts. `settings`: `/settings` with password, sessions, account deletion, export and import | Their screens | web foundation |
+| Web features | `src/web/features/` | `auth`: sign-in and sign-up. `tasks`: views, groups, filters, quick add, select mode and bulk toolbar, drag and Move to, Today progress, row edit controls. `editing`: task dialog with notes, due date, priority, repeat rule and checklist; inline title, due date and priority edit controls; recovery notices. `chat`: the chat panel. `command`: command palette and shortcuts. `settings`: `/settings` with password, sessions, account deletion, export and import | Their screens | web foundation |
 | Tests | `tests/`, `e2e/` | See the [test map](tests.md) | The proof | everything |
 
 Dependencies point one way: `shared` imports nothing of the project; `services` import `db` and `shared` and never Hono or the AI SDK; `routes`, `auth` and `ai` call services; `src/web/` imports `shared` and the type `AppType` only, never server code at run time. A lint rule (`no-restricted-imports`, tested by a lint test) fails on a forbidden import in `shared`, `services` and `src/web/`.
@@ -63,7 +63,7 @@ Boundaries crossed at run time:
 | Browser to server (trust line) | Requests with the signed session cookie. Everything in them is untrusted | JSON bodies validated by the shared zod schemas; chat as a JSON request `{ messages, today }`, answered by a server-sent event stream (the AI SDK UI message stream); import as raw JSON capped at 1 MiB while streaming |
 | Server to browser (downloads) | Export attachments the person asked for | UTF-8 JSON or CSV with `Content-Disposition: attachment`; kept only wherever the browser saves it |
 | Server to database | Parameterised queries from the services and auth | Drizzle, SQLite file in WAL mode |
-| Server to model provider (third party) | The system prompt, the conversation, tool results | HTTPS to OpenAI or an OpenAI-compatible base URL; absent without a key |
+| Server to model provider (third party) | The system prompt, the conversation, tool results | HTTPS to OpenAI or the configured OpenAI-compatible base URL (HTTP accepted for a local provider); absent without a key |
 | Model to tools | Tool names and arguments chosen by the model (untrusted input) | zod-validated; `userId` is never an argument |
 | Browser to its own storage | Theme choice only (`localStorage`) | Plain string |
 
@@ -140,7 +140,7 @@ Recurrence rules are stored as JSON text on the task and validated by the shared
 | Rate-limit counters (sign-in failures, sign-up, account actions, chat) | auth and chat route | auth and chat route | memory, per process | Until their window expires or the process restarts | none | no |
 | Provider key, session secret | the operator, in `.env` | the server | environment | n/a | The operator's own | Secret; never committed, never logged, never sent to the browser |
 
-Each table has one writer (its service). `tasks`, `subtasks` and `task_labels` are changed only inside a service transaction; bulk actions, recurring completion and import each run in one write transaction (`WRITE_TRANSACTION`). Schema changes arrive as new migration files applied at start; a failed migration stops the start with an error. A restore of an older file is safe because the migrator only moves forward. The export and import format, merge rules, caps and row errors are documented in [Data export and import format](../data-export-format.md).
+Each table has one writer (its service). Multi-row changes to `tasks`, `subtasks` and `task_labels` run in a service transaction; the single-row deletes `deleteTask` and `deleteLabel` are single statements whose cascades are atomic. Bulk actions, recurring completion and import each run in one write transaction (`WRITE_TRANSACTION`). A missing database file and its folder are created at start. Schema changes arrive as new migration files applied at start; a failed migration stops the start with an error. A restore of an older file is safe because the migrator only moves forward. The export and import format, merge rules, caps and row errors are documented in [Data export and import format](../data-export-format.md).
 
 ## Chat tools
 
@@ -170,7 +170,7 @@ All routes are under `/api`. Every route except health, sign-up, sign-in and sig
 | `GET /me` | Current user | 200 `{ user }` | 401 |
 | `POST /auth/password` | Change password with the current one; other sessions end, the current one stays | 204 | 400, 401 `INVALID_CREDENTIALS` or `UNAUTHENTICATED`, 413, 429 |
 | `POST /auth/account/delete` | Delete the account with its email and current password; all rows and sessions go | 204 and cookie cleared | 400 (email mismatch or validation), 401 `INVALID_CREDENTIALS` or `UNAUTHENTICATED`, 413, 429 |
-| `GET /auth/sessions` | Live sessions of the caller: `[{ id, createdAt, renewedAt, current }]`, current first then last renewed descending | 200 list | 401 |
+| `GET /auth/sessions` | Live sessions of the caller: `{ sessions: [{ id, createdAt, renewedAt, current }] }`, current first then last renewed descending | 200 `{ sessions }` | 401 |
 | `DELETE /auth/sessions/:id` | Revoke a live owned session by its opaque list id; clears the cookie if it is the current one | 204 | 401, 404, 429 |
 | `GET /projects` | Own projects with open counts | 200 list | 401 |
 | `POST /projects` | Create | 201 project | 400, 409 name used, 409 `LIMIT_REACHED` |
@@ -238,7 +238,7 @@ Error body everywhere: `{ error: { code, message, fields? } }`, where `fields` i
 | Too many account or sign-in attempts | 429 `RATE_LIMITED` with a wait; the sign-in and sign-up screens say to try again later | Nothing | Wait for the window | `Retry-After` header; rate-limit tests |
 | Session revoked elsewhere, password changed, or account deleted | Next request gets 401; cache cleared; back at sign-in | Unsaved input in open forms | Sign in again | 401 `UNAUTHENTICATED`; revoke and delete tests |
 | No key set for reset password | n/a | n/a | The operator runs `npm run user:reset-password -- --email <email>` on the host; it prints a generated password and ends all sessions | Script error when no account has that email |
-| Database file missing or folder unwritable | Server refuses to start with a message | Nothing | Create the folder or fix rights; `npm run dev` creates `data` | Start-up error |
+| Database folder unwritable or file unreadable or corrupt | Server refuses to start with a message | Nothing | Fix rights or restore the file | Start-up error |
 | Migration fails | Server refuses to start | Nothing (a failed migration runs in a transaction) | Restore the file from backup, fix the migration | Start-up error |
 | Two writes at once, also from a second process | A writing transaction takes the lock at its start and waits up to 5 seconds (busy timeout), then fails with 500 `INTERNAL` | Nothing | Retry | Busy-timeout error in the log |
 | Server restarts | Still signed in when `SESSION_SECRET` is set (in development without one, a random secret is made per process and people sign in again); open chat loses its conversation; rate-limit counters reset | The chat tab's history, a pending approval | Write again | By design |

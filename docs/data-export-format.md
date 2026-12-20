@@ -119,7 +119,8 @@ An invalid document gets 400 `VALIDATION_ERROR` with the message "The import fil
 | Where the problem is | Key in `error.fields` | Example the Settings screen shows |
 |---|---|---|
 | A project, label or task record, or one of its fields | `projects.<row>`, `labels.<row>`, `tasks.<row>` or `... .<field>`, with a 1-based row number | `tasks row 3 (title): Enter a title.` |
-| Anything about the document as a whole: a non-1 `formatVersion`, a missing collection, duplicate refs or names reported on the document, not exactly one Inbox, an Inbox not named `Inbox` | `file` | `File: The file must contain exactly one Inbox.` |
+| Duplicate refs or duplicate names in `projects` or `labels`, or an Inbox with another name | on the row: `projects.<row>.ref` or `.name`, `labels.<row>.ref` or `.name` | `projects row 2 (name): Duplicate name.` or `projects row 1 (name): The Inbox project must be named Inbox.` |
+| Anything about the document as a whole: a non-1 `formatVersion`, a missing or wrongly typed collection, an unknown top-level key, not exactly one Inbox | `file` | `File: The file must contain exactly one Inbox.` |
 
 The UI turns `projects.1.name` into `projects row 1 (name): ...`, `tasks.3` into `tasks row 3: ...` and `file` into `File: ...`.
 
