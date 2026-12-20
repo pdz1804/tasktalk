@@ -10,7 +10,7 @@ import {
   useSensor,
   useSensors,
 } from '@dnd-kit/core'
-import type { CollisionDetection, DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/core'
+import type { CollisionDetection, DragEndEvent, DragStartEvent } from '@dnd-kit/core'
 import { CircleCheck, ListChecks, Menu, MessageSquare, X } from 'lucide-react'
 import {
   createContext,
@@ -108,10 +108,9 @@ export function parseTaskDropTarget(id: string | number | null | undefined): Tas
 
 export interface TaskDragState {
   activeTaskId: string | null
-  overTarget: TaskDropTarget | null
 }
 
-const TaskDragContext = createContext<TaskDragState>({ activeTaskId: null, overTarget: null })
+const TaskDragContext = createContext<TaskDragState>({ activeTaskId: null })
 
 export function useTaskDrag(): TaskDragState {
   return useContext(TaskDragContext)
@@ -171,7 +170,6 @@ export function AppShell() {
   const ChatPanel = chatPanel
   const navigate = useNavigate()
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null)
-  const [overTarget, setOverTarget] = useState<TaskDropTarget | null>(null)
   const dropHandler = useRef<TaskDropHandler | null>(null)
   const registerDropHandler = useCallback((handler: TaskDropHandler) => {
     dropHandler.current = handler
@@ -186,14 +184,9 @@ export function AppShell() {
   )
   const clearDrag = () => {
     setActiveTaskId(null)
-    setOverTarget(null)
   }
   const onDragStart = (event: DragStartEvent) => {
     setActiveTaskId(String(event.active.id))
-    setOverTarget(null)
-  }
-  const onDragOver = (event: DragOverEvent) => {
-    setOverTarget(parseTaskDropTarget(event.over?.id))
   }
   const onDragEnd = (event: DragEndEvent) => {
     const taskId = String(event.active.id)
@@ -319,11 +312,10 @@ export function AppShell() {
       sensors={sensors}
       collisionDetection={dragCollision}
       onDragStart={onDragStart}
-      onDragOver={onDragOver}
       onDragEnd={onDragEnd}
       onDragCancel={clearDrag}
     >
-      <TaskDragContext value={{ activeTaskId, overTarget }}>
+      <TaskDragContext value={{ activeTaskId }}>
         <TaskDropHandlerContext value={registerDropHandler}>
           <div className="flex h-dvh w-full overflow-hidden">
             <a
