@@ -10,7 +10,7 @@ import { Input } from '../../components/ui/input.tsx'
 import { api, unwrap } from '../../lib/api.ts'
 import { cn } from '../../lib/cn.ts'
 import { queryKeys } from '../../lib/query.ts'
-import { isNotFound } from './close.ts'
+import { isNotFound, readTask } from './close.ts'
 import { subtasksKey, useSubtasks } from './data.ts'
 import { messageOf } from './form-errors.ts'
 import { TimeoutNotice, useTimeoutRetry } from './retry.tsx'
@@ -60,13 +60,18 @@ export function Checklist({ taskId, onGone }: { taskId: string; onGone?: () => v
     return client.getQueryData<Subtask[]>(subtasksKey(taskId)) ?? []
   }
 
-  function reportWriteError(error: unknown): void {
-    const missing = messageOf(error).toLowerCase()
-    if (isNotFound(error) && missing === 'that task was not found.') {
-      onGone?.()
-      return
-    }
+  async function reportWriteError(error: unknown): Promise<void> {
     if (isNotFound(error)) {
+      let parentExists: boolean | undefined
+      try {
+        parentExists = (await readTask(taskId)) !== null
+      } catch {
+        // The check itself failed; refresh the checklist and show the original message.
+      }
+      if (parentExists === false) {
+        onGone?.()
+        return
+      }
       void query.refetch()
     }
     setWriteError(messageOf(error))
@@ -161,7 +166,7 @@ export function Checklist({ taskId, onGone }: { taskId: string; onGone?: () => v
           },
         )
         if (catchTimeout('added', error, plan)) return
-        reportWriteError(error)
+        await reportWriteError(error)
       }
     })
   }
@@ -216,7 +221,7 @@ export function Checklist({ taskId, onGone }: { taskId: string; onGone?: () => v
           },
         )
         if (catchTimeout('renamed', error, plan)) return
-        reportWriteError(error)
+        await reportWriteError(error)
       }
     })
   }
@@ -251,7 +256,7 @@ export function Checklist({ taskId, onGone }: { taskId: string; onGone?: () => v
           },
         )
         if (catchTimeout('ticked', error, plan)) return
-        reportWriteError(error)
+        await reportWriteError(error)
       }
     })
   }
@@ -275,7 +280,7 @@ export function Checklist({ taskId, onGone }: { taskId: string; onGone?: () => v
           },
         )
         if (catchTimeout('deleted', error, plan)) return
-        reportWriteError(error)
+        await reportWriteError(error)
       }
     })
   }

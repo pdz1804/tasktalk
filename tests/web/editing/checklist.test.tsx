@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { Subtask } from '../../../src/shared/subtasks.ts'
-import { failure, noContent, setUp, setUpBrowser, subtask, timeout } from './helpers.tsx'
+import { failure, noContent, setUp, setUpBrowser, subtask, task, timeout } from './helpers.tsx'
 
 setUpBrowser()
 
@@ -239,6 +239,25 @@ describe('task checklist', () => {
     expect(screen.getByRole('dialog', { name: 'Edit task' })).toBeInTheDocument()
     await waitFor(() => expect(screen.getByText('0 of 20 items')).toBeInTheDocument())
     expect(screen.queryByText('Buy stamps')).toBeNull()
+  })
+
+  it('closes the dialog when a 404 finds the parent task gone', async () => {
+    let parentGone = false
+    const t = await openWith([subtask({ id: 's1', title: 'Buy stamps' })], {
+      'GET /api/tasks/t1': () =>
+        parentGone ? failure(404, 'NOT_FOUND', 'That task was not found.')() : Response.json(task),
+      'DELETE /api/tasks/t1/subtasks/s1': failure(
+        404,
+        'NOT_FOUND',
+        'The checklist item no longer exists.',
+      ),
+    })
+    parentGone = true
+    await t.user.click(button('Delete Buy stamps'))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(await screen.findAllByText('Task not found')).not.toHaveLength(0)
+    expect(t.invalidated()).toBe(true)
   })
 
   it('keeps the typed item when the server refuses it', async () => {

@@ -1,8 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
+import type { Task } from '../../../shared/tasks.ts'
 import { toast } from '../../components/ui/toast.tsx'
-import { ApiError } from '../../lib/api.ts'
+import { ApiError, api, unwrap } from '../../lib/api.ts'
 import { dialogBus } from '../../lib/dialog-bus.ts'
 import type { DialogRequest } from '../../lib/dialog-bus.ts'
 import { invalidateAll } from '../../lib/query.ts'
@@ -15,6 +16,16 @@ export function closeRequest(request: DialogRequest): void {
 
 export const isNotFound = (error: unknown): boolean =>
   error instanceof ApiError && error.status === 404
+
+/** Reads one task; null when the server says it is not there. */
+export async function readTask(id: string): Promise<Task | null> {
+  try {
+    return await unwrap(await api.api.tasks[':id'].$get({ param: { id } }))
+  } catch (error) {
+    if (isNotFound(error)) return null
+    throw error
+  }
+}
 
 /**
  * Closes the dialog and makes every list ask the server again. The dialog's own copy of its task

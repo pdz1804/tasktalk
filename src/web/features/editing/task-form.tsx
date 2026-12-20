@@ -11,7 +11,7 @@ import { api, todayParam, unwrap } from '../../lib/api.ts'
 import { cn } from '../../lib/cn.ts'
 import type { DialogRequest } from '../../lib/dialog-bus.ts'
 import { Checklist } from './checklist.tsx'
-import { closeRequest, isNotFound, useGone, useSaved } from './close.ts'
+import { closeRequest, isNotFound, readTask, useGone, useSaved } from './close.ts'
 import { ConfirmDialog } from './confirm-dialog.tsx'
 import { useLabels, useProjects } from './data.ts'
 import { Field, FormError } from './field.tsx'
@@ -95,15 +95,6 @@ function matchesCreate(task: Task, input: CreateValues, inboxId: string | undefi
   }
   if (!labelsMatch(task.labels, input.labels ?? [])) return false
   return sameRule(task.recurrence, input.recurrence ?? null)
-}
-
-async function readTask(id: string): Promise<Task | null> {
-  try {
-    return await unwrap(await api.api.tasks[':id'].$get({ param: { id } }))
-  } catch (error) {
-    if (isNotFound(error)) return null
-    throw error
-  }
 }
 
 async function readTaskList(): Promise<Task[]> {
