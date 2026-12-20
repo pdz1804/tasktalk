@@ -146,7 +146,8 @@ export function QuickAdd({
           value={title}
           maxLength={limits.taskTitle.max}
           disabled={locked}
-          className="min-w-40 flex-1 max-md:basis-full"
+          // flex-1 in the phone column would size the height from a zero basis; grow only in the row.
+          className="min-w-40 md:flex-1"
           onChange={(event) => setTitle(event.target.value)}
         />
         <Input
@@ -167,7 +168,8 @@ export function QuickAdd({
         />
         <Select
           aria-label="Quick add project"
-          className="w-auto max-w-40"
+          // Radix drops a class on its value span, so shortening it is done from the trigger.
+          className="w-auto max-w-40 [&>span:first-child]:min-w-0 [&>span:first-child]:truncate"
           placeholder="Inbox"
           options={projectOptions}
           value={projectId}

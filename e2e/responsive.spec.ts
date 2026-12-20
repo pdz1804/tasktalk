@@ -33,7 +33,8 @@ async function smallTargets(area: Locator): Promise<string[]> {
  * the browser what a finger would hit just inside the edges of a 40 px square around it.
  */
 async function missedByTouch(checkbox: Locator): Promise<string[]> {
-  await checkbox.scrollIntoViewIfNeeded()
+  // A row can sit at the edge of the scrolling list, partly clipped; centre it before probing edges.
+  await checkbox.evaluate((element) => element.scrollIntoView({ block: 'center' }))
   return checkbox.evaluate((element, size) => {
     const box = element.getBoundingClientRect()
     const x = box.x + box.width / 2
