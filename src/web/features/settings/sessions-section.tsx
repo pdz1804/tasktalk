@@ -31,6 +31,7 @@ interface RevokeFailure {
   session: Session
   message: string
   unknown: boolean
+  retry?: string
 }
 
 export function SessionsSection() {
@@ -43,7 +44,7 @@ export function SessionsSection() {
   const [checking, setChecking] = useState(false)
 
   async function revoke(session: Session) {
-    if (revoking !== null) return
+    if (revoking !== null || checking) return
     setRevoking(session.id)
     setFailure(null)
     setNotice(undefined)
@@ -77,21 +78,30 @@ export function SessionsSection() {
     if (!failure?.unknown || checking) return
     const target = failure.session
     setChecking(true)
-    setFailure(null)
     try {
-      const alive = await checkSession()
+      let alive: boolean
+      try {
+        alive = await checkSession()
+      } catch {
+        setFailure({ ...failure, retry: 'Could not check your sessions. Try again.' })
+        return
+      }
       if (!alive) return
-      await queryClient.refetchQueries({ queryKey: sessionsKey }, { throwOnError: true })
+      try {
+        await queryClient.refetchQueries({ queryKey: sessionsKey }, { throwOnError: true })
+      } catch {
+        setFailure({ ...failure, retry: 'Could not refresh your sessions. Try again.' })
+        return
+      }
       const remaining = queryClient
         .getQueryData<{ sessions: Session[] }>(sessionsKey)
         ?.sessions.some((session) => session.id === target.id)
+      setFailure(null)
       setNotice(
         remaining
           ? 'That session is still listed. You can revoke it again if you still want to.'
           : 'That session is no longer listed.',
       )
-    } catch {
-      setFailure({ ...failure, message: 'Could not check your sessions.' })
     } finally {
       setChecking(false)
     }
@@ -104,7 +114,7 @@ export function SessionsSection() {
       description="These are the live sessions for your account. Revoking the current session signs you out on this device."
     >
       {sessions.isPending && <p role="status">Loading sessions…</p>}
-      {sessions.isError && (
+      {sessions.isError && !sessions.data && (
         <ErrorState
           title="Could not load your sessions"
           description={messageOf(sessions.error)}
@@ -137,7 +147,7 @@ export function SessionsSection() {
               </div>
               <Button
                 variant="secondary"
-                disabled={revoking !== null}
+                disabled={revoking !== null || checking}
                 aria-label={
                   session.current
                     ? 'Revoke current session'
@@ -159,7 +169,7 @@ export function SessionsSection() {
           >
             <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
             {failure.unknown
-              ? `${failure.message} Try again to check your sessions first.`
+              ? `${failure.message} ${failure.retry ?? 'Try again to check your sessions first.'}`
               : failure.message}
           </p>
           {failure.unknown && (

@@ -47,6 +47,10 @@ export const timedOut = (): never => {
 
 export const noContent = () => new Response(null, { status: 204 })
 
+// The settings route loads a lazy chunk, which can take longer than the default one second on a
+// busy test runner.
+export const LAZY_ROUTE_TIMEOUT = 20_000
+
 type Handlers = Parameters<typeof fakeFetch>[0]
 
 export function setUpBrowser(): void {
@@ -87,7 +91,11 @@ export function session() {
 
 export async function openSettings(handlers: Handlers = {}) {
   const view = setUp(handlers)
-  await screen.findByRole('heading', { level: 1, name: 'Settings' }, { timeout: 20_000 })
+  await screen.findByRole(
+    'heading',
+    { level: 1, name: 'Settings' },
+    { timeout: LAZY_ROUTE_TIMEOUT },
+  )
   return view
 }
 

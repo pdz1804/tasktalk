@@ -121,9 +121,11 @@ describe('auth timeout check failure', () => {
     await screen.findByRole('alert')
 
     await user.click(screen.getByRole('button', { name: 'Try again' }))
-    await waitFor(() =>
-      expect(screen.getByRole('alert')).toHaveTextContent(/Could not check your account/i),
-    )
+    await waitFor(() => {
+      const alert = screen.getByRole('alert')
+      expect(alert).toHaveTextContent(/do not know whether it worked/i)
+      expect(alert).toHaveTextContent(/Could not check your account/i)
+    })
     expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled()
     expect(emailBox()).toHaveValue('sam@example.com')

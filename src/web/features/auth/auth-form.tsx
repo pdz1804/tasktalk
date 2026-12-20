@@ -13,6 +13,7 @@ import { screens } from './screens.ts'
 import type { AuthMode } from './screens.ts'
 
 const noFailure: Failure = { fields: {} }
+const UNKNOWN = 'The request took too long. We do not know whether it worked.'
 
 export function AuthForm({ mode }: { mode: AuthMode }) {
   const screen = screens[mode]
@@ -82,7 +83,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
         setUnknownOutcome(true)
         return refuse({
           fields: {},
-          form: 'The request took too long. We do not know whether it worked. Try again to check before submitting the form again.',
+          form: `${UNKNOWN} Try again to check before submitting the form again.`,
         })
       }
       return refuse(requestFailure(error))
@@ -107,7 +108,10 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
         })
         return
       }
-      setFailure((current) => ({ ...current, form: 'Could not check your account. Try again.' }))
+      setFailure((current) => ({
+        ...current,
+        form: `${UNKNOWN} Could not check your account. Try again.`,
+      }))
       return
     }
     setChecking(false)

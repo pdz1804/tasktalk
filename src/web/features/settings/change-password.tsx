@@ -99,17 +99,26 @@ export function ChangePasswordSection() {
   async function retry() {
     if (checking) return
     setChecking(true)
-    setFormError(undefined)
     try {
-      const alive = await checkSession()
+      let alive: boolean
+      try {
+        alive = await checkSession()
+      } catch {
+        setFormError(`${UNKNOWN} Could not check your session. Try again.`)
+        return
+      }
       if (!alive) return
-      await queryClient.refetchQueries({ queryKey: sessionsKey }, { throwOnError: true })
+      try {
+        await queryClient.refetchQueries({ queryKey: sessionsKey }, { throwOnError: true })
+      } catch {
+        setFormError(`${UNKNOWN} Could not refresh your sessions. Try again.`)
+        return
+      }
       setUnknownOutcome(false)
+      setFormError(undefined)
       setNotice(
         'You are still signed in. Check your sessions, then submit the form again if you still want to change your password.',
       )
-    } catch {
-      setFormError('Could not check your session. Try again.')
     } finally {
       setChecking(false)
     }

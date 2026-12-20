@@ -1,5 +1,6 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import { signedIn } from '../foundation/helpers.tsx'
 import {
   failure,
   noContent,
@@ -109,7 +110,7 @@ describe('sessions', () => {
     expect(router.state.location.pathname).toBe('/settings')
   })
 
-  it('keeps the alert and Try again when the re-check cannot refresh the sessions', async () => {
+  it('keeps the unknown outcome and adds the re-check failure when the sessions cannot be refreshed', async () => {
     const me = session()
     let sessionsCalls = 0
     const { user, fetch } = await openSettings({
@@ -126,19 +127,83 @@ describe('sessions', () => {
 
     await user.click(sessionsSection().getByRole('button', { name: 'Try again' }))
     await waitFor(() => {
-      const alert = sessionsSection()
-        .getAllByRole('alert')
-        .find((node: HTMLElement) => node.textContent?.includes('Could not check your sessions'))
-      expect(alert).toBeDefined()
-      expect(alert).toHaveTextContent(
-        'Could not check your sessions. Try again to check your sessions first.',
-      )
+      const alert = sessionsSection().getByRole('alert')
+      expect(alert).toHaveTextContent(/do not know whether that session was revoked/i)
+      expect(alert).toHaveTextContent('Could not refresh your sessions. Try again.')
+      expect(alert).not.toHaveTextContent(/Could not check your sessions/i)
       expect(alert).not.toHaveTextContent(/Try again\. Try again/)
-      expect(within(alert!.parentElement!).getByRole('button', { name: 'Try again' })).toBeEnabled()
     })
+    expect(sessionsSection().getAllByRole('alert')).toHaveLength(1)
+    expect(
+      sessionsSection().queryByRole('heading', { name: 'Could not load your sessions' }),
+    ).not.toBeInTheDocument()
+    expect(sessionsSection().getAllByRole('button', { name: 'Try again' })).toHaveLength(1)
+    expect(sessionsSection().getByRole('button', { name: 'Try again' })).toBeEnabled()
+    expect(await sessionItems()).toHaveLength(2)
     expect(fetch.calls.filter((call) => call.method === 'DELETE')).toHaveLength(1)
     expect(fetch.calls.filter((call) => call.path === '/api/me')).toHaveLength(2)
     expect(sessionsCalls).toBe(2)
+  })
+
+  it('keeps the unknown outcome and adds the check failure when /me cannot be reached', async () => {
+    let meCalls = 0
+    const { user, fetch } = await openSettings({
+      'GET /api/me': (request) => {
+        meCalls += 1
+        return meCalls === 1
+          ? signedIn('su@example.com')(request)
+          : failure(500, 'INTERNAL', 'Server error.')()
+      },
+      'DELETE /api/auth/sessions/s-other': timedOut,
+    })
+    const items = await sessionItems()
+    await user.click(within(items[1]!).getByRole('button', { name: /revoke/i }))
+    await sessionsSection().findByRole('alert')
+
+    await user.click(sessionsSection().getByRole('button', { name: 'Try again' }))
+    await waitFor(() => {
+      const alert = sessionsSection().getByRole('alert')
+      expect(alert).toHaveTextContent(/do not know whether that session was revoked/i)
+      expect(alert).toHaveTextContent('Could not check your sessions. Try again.')
+      expect(alert).not.toHaveTextContent(/Could not refresh your sessions/i)
+    })
+    expect(sessionsSection().getAllByRole('alert')).toHaveLength(1)
+    expect(sessionsSection().getByRole('button', { name: 'Try again' })).toBeEnabled()
+    expect(fetch.calls.filter((call) => call.path === '/api/me')).toHaveLength(2)
+  })
+
+  it('disables revoke while a retry check is running', async () => {
+    let releaseMe: (response: Response) => void = () => {}
+    const pendingMe = new Promise<Response>((resolve) => {
+      releaseMe = resolve
+    })
+    let meCalls = 0
+    const { user } = await openSettings({
+      'GET /api/me': (request) => {
+        meCalls += 1
+        return meCalls === 1
+          ? signedIn('su@example.com')(request)
+          : (pendingMe as unknown as Response)
+      },
+      'DELETE /api/auth/sessions/s-other': timedOut,
+    })
+    const items = await sessionItems()
+    await user.click(within(items[1]!).getByRole('button', { name: /revoke/i }))
+    await sessionsSection().findByRole('alert')
+    await user.click(sessionsSection().getByRole('button', { name: 'Try again' }))
+
+    expect(await sessionsSection().findByRole('button', { name: 'Checking…' })).toBeDisabled()
+    const revokes = sessionsSection().getAllByRole('button', { name: /revoke/i })
+    expect(revokes.length).toBeGreaterThan(0)
+    for (const button of revokes) expect(button).toBeDisabled()
+
+    await act(async () => {
+      releaseMe(Response.json({ user: { id: 'u1', email: 'su@example.com' } }))
+    })
+    expect(await sessionsSection().findByText(/still listed/i)).toBeInTheDocument()
+    for (const button of sessionsSection().getAllByRole('button', { name: /revoke/i })) {
+      expect(button).toBeEnabled()
+    }
   })
 
   it('returns to sign-in when the session ended before a revoke timeout check', async () => {

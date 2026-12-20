@@ -148,11 +148,39 @@ describe('change password', () => {
     await changeSection().findByRole('alert')
 
     await user.click(changeSection().getByRole('button', { name: 'Try again' }))
-    await waitFor(() =>
-      expect(changeSection().getByRole('alert')).toHaveTextContent(
-        'Could not check your session. Try again.',
-      ),
-    )
+    await waitFor(() => {
+      const alert = changeSection().getByRole('alert')
+      expect(alert).toHaveTextContent(/do not know whether your password was changed/i)
+      expect(alert).toHaveTextContent('Could not refresh your sessions. Try again.')
+      expect(alert).not.toHaveTextContent(/Could not check your session/i)
+    })
+    expect(changeSection().getByRole('button', { name: 'Try again' })).toBeEnabled()
+    expect(changeSection().getByRole('button', { name: 'Change password' })).toBeDisabled()
+    expect(currentBox()).toHaveValue('old-password')
+    expect(newBox()).toHaveValue('new-password')
+    expect(fetch.calls.filter((call) => call.method === 'POST')).toHaveLength(1)
+  })
+
+  it('keeps the unknown-outcome alert and adds the check failure when /me cannot be reached', async () => {
+    let meCalls = 0
+    const { user, fetch } = await openSettings({
+      'GET /api/me': () =>
+        meCalls++ === 0
+          ? Response.json({ user: { id: 'u1', email: 'su@example.com' } })
+          : failure(500, 'INTERNAL', 'Server error.')(),
+      'POST /api/auth/password': timedOut,
+    })
+    await fill(user, 'old-password', 'new-password')
+    await user.click(changeSection().getByRole('button', { name: 'Change password' }))
+    await changeSection().findByRole('alert')
+
+    await user.click(changeSection().getByRole('button', { name: 'Try again' }))
+    await waitFor(() => {
+      const alert = changeSection().getByRole('alert')
+      expect(alert).toHaveTextContent(/do not know whether your password was changed/i)
+      expect(alert).toHaveTextContent('Could not check your session. Try again.')
+      expect(alert).not.toHaveTextContent(/Could not refresh your sessions/i)
+    })
     expect(changeSection().getByRole('button', { name: 'Try again' })).toBeEnabled()
     expect(changeSection().getByRole('button', { name: 'Change password' })).toBeDisabled()
     expect(currentBox()).toHaveValue('old-password')

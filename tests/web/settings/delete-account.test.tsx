@@ -163,4 +163,30 @@ describe('delete account', () => {
     expect(router.state.location.pathname).toBe('/sign-in')
     expect(clear).toHaveBeenCalled()
   })
+
+  it('keeps the unknown-outcome alert and adds the check failure when /me cannot be reached', async () => {
+    let meCalls = 0
+    const { user, fetch } = await openSettings({
+      'GET /api/me': () =>
+        meCalls++ === 0
+          ? Response.json({ user: { id: 'u1', email: 'su@example.com' } })
+          : failure(500, 'INTERNAL', 'Server error.')(),
+      'POST /api/auth/account/delete': timedOut,
+    })
+    await fill(user, 'su@example.com', 'old-password')
+    await user.click(deleteSection().getByRole('button', { name: 'Delete account' }))
+    await deleteSection().findByRole('alert')
+
+    await user.click(deleteSection().getByRole('button', { name: 'Try again' }))
+    await waitFor(() => {
+      const alert = deleteSection().getByRole('alert')
+      expect(alert).toHaveTextContent(/do not know whether your account was deleted/i)
+      expect(alert).toHaveTextContent('Could not check your session. Try again.')
+    })
+    expect(deleteSection().getByRole('button', { name: 'Try again' })).toBeEnabled()
+    expect(deleteSection().getByRole('button', { name: 'Delete account' })).toBeDisabled()
+    expect(emailBox()).toHaveValue('su@example.com')
+    expect(passwordBox()).toHaveValue('old-password')
+    expect(fetch.calls.filter((call) => call.method === 'POST')).toHaveLength(1)
+  })
 })

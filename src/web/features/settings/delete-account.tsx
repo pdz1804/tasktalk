@@ -92,14 +92,18 @@ export function DeleteAccountSection() {
   async function retry() {
     if (checking) return
     setChecking(true)
-    setFormError(undefined)
     try {
-      const alive = await checkSession()
+      let alive: boolean
+      try {
+        alive = await checkSession()
+      } catch {
+        setFormError(`${UNKNOWN} Could not check your session. Try again.`)
+        return
+      }
       if (!alive) return
       setUnknownOutcome(false)
+      setFormError(undefined)
       setNotice('Your account still exists. Submit again if you still want to delete it.')
-    } catch {
-      setFormError('Could not check your session. Try again.')
     } finally {
       setChecking(false)
     }

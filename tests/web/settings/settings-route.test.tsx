@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { routes as settingsRoutes } from '../../../src/web/features/settings/index.ts'
 import { expectNoViolations } from '../../helpers/axe.ts'
 import { sessionGone, stubMatchMedia } from '../foundation/helpers.tsx'
-import { openSettings, setUp, setUpBrowser } from './helpers.tsx'
+import { LAZY_ROUTE_TIMEOUT, openSettings, setUp, setUpBrowser } from './helpers.tsx'
 
 setUpBrowser()
 
@@ -32,7 +32,13 @@ describe('settings route', () => {
     await user.click(await screen.findByRole('button', { name: 'su@example.com' }))
     const menu = await screen.findByRole('menu')
     await user.click(within(menu).getByRole('menuitem', { name: 'Settings' }))
-    expect(await screen.findByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole(
+        'heading',
+        { level: 1, name: 'Settings' },
+        { timeout: LAZY_ROUTE_TIMEOUT },
+      ),
+    ).toBeInTheDocument()
     await waitFor(() => expect(router.state.location.pathname).toBe('/settings'))
   })
 
@@ -56,8 +62,12 @@ describe.each([false, true])('accessibility (%s dark)', (dark) => {
   it('has no violations in the settings screen', async () => {
     stubMatchMedia({ width: 1280, dark })
     const { container } = setUp()
-    await screen.findByRole('heading', { level: 1, name: 'Settings' })
-    await screen.findByRole('list', { name: 'Sessions' })
+    await screen.findByRole(
+      'heading',
+      { level: 1, name: 'Settings' },
+      { timeout: LAZY_ROUTE_TIMEOUT },
+    )
+    await screen.findByRole('list', { name: 'Sessions' }, { timeout: LAZY_ROUTE_TIMEOUT })
     expect(document.documentElement.classList.contains('dark')).toBe(dark)
     await expectNoViolations(container)
   })
