@@ -557,6 +557,82 @@ describe('task checklist', () => {
     expect(await within(list()).findByText('Buy stamps')).toBeInTheDocument()
   })
 
+  it('moves focus to the next item after deleting one', async () => {
+    const first = subtask({ id: 's1', title: 'Buy stamps', position: 1 })
+    const second = subtask({ id: 's2', title: 'Post letters', position: 2 })
+    let items = [first, second]
+    const t = await openWith([first, second], {
+      'GET /api/tasks/t1/subtasks': () => Response.json(items),
+      'DELETE /api/tasks/t1/subtasks/s1': () => {
+        items = [second]
+        return noContent()
+      },
+    })
+    await t.user.click(button('Delete Buy stamps'))
+
+    await waitFor(() => expect(within(list()).queryByText('Buy stamps')).toBeNull())
+    expect(screen.getByRole('checkbox', { name: 'Post letters' })).toHaveFocus()
+  })
+
+  it('moves focus to the add input after deleting the last item', async () => {
+    const only = subtask({ id: 's1', title: 'Buy stamps', position: 1 })
+    let items = [only]
+    const t = await openWith([only], {
+      'GET /api/tasks/t1/subtasks': () => Response.json(items),
+      'DELETE /api/tasks/t1/subtasks/s1': () => {
+        items = []
+        return noContent()
+      },
+    })
+    await t.user.click(button('Delete Buy stamps'))
+
+    await waitFor(() => expect(screen.getByText('0 of 20 items')).toBeInTheDocument())
+    expect(await addBox()).toHaveFocus()
+  })
+
+  it('moves focus to the next item when a rename is cancelled', async () => {
+    const first = subtask({ id: 's1', title: 'Buy stamps', position: 1 })
+    const second = subtask({ id: 's2', title: 'Post letters', position: 2 })
+    const t = await openWith([first, second])
+    await t.user.click(button('Rename Buy stamps'))
+    await t.user.click(button('Cancel rename'))
+
+    expect(screen.getByRole('checkbox', { name: 'Post letters' })).toHaveFocus()
+  })
+
+  it('moves focus to the next item when a rename finishes', async () => {
+    const first = subtask({ id: 's1', title: 'Buy stamps', position: 1 })
+    const second = subtask({ id: 's2', title: 'Post letters', position: 2 })
+    const t = await openWith([first, second], {
+      'PATCH /api/tasks/t1/subtasks/s1': ({ body }) =>
+        Response.json(subtask({ id: 's1', title: (body as { title: string }).title, position: 1 })),
+    })
+    await t.user.click(button('Rename Buy stamps'))
+    const input = screen.getByRole('textbox', { name: 'New title for Buy stamps' })
+    await t.user.clear(input)
+    await t.user.type(input, 'Send letter')
+    await t.user.click(button('Save new title'))
+
+    expect(await within(list()).findByText('Send letter')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Post letters' })).toHaveFocus()
+  })
+
+  it('moves focus to the add input when the last item finishes a rename', async () => {
+    const only = subtask({ id: 's1', title: 'Buy stamps', position: 1 })
+    const t = await openWith([only], {
+      'PATCH /api/tasks/t1/subtasks/s1': ({ body }) =>
+        Response.json(subtask({ id: 's1', title: (body as { title: string }).title, position: 1 })),
+    })
+    await t.user.click(button('Rename Buy stamps'))
+    const input = screen.getByRole('textbox', { name: 'New title for Buy stamps' })
+    await t.user.clear(input)
+    await t.user.type(input, 'Send letter')
+    await t.user.click(button('Save new title'))
+
+    expect(await within(list()).findByText('Send letter')).toBeInTheDocument()
+    expect(await addBox()).toHaveFocus()
+  })
+
   it('retries a checklist read that timed out', async () => {
     const lost = timeout()
     let reads = 0

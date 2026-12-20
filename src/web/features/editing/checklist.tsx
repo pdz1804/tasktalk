@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Pencil, Trash2 } from 'lucide-react'
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { limits } from '../../../shared/limits.ts'
 import { createSubtaskInputSchema, updateSubtaskInputSchema } from '../../../shared/subtasks.ts'
 import type { Subtask } from '../../../shared/subtasks.ts'
@@ -37,6 +37,10 @@ export function Checklist({ taskId, onGone }: { taskId: string; onGone?: () => v
   const recovery = useTimeoutRetry()
   const baseId = useId()
   const addInput = useRef<HTMLInputElement>(null)
+  const checkboxes = useRef(new Map<string, HTMLElement>())
+  // The item whose control should take focus after an item or its edit form disappears; null for
+  // the add input, undefined when nothing needs focus.
+  const focusAfter = useRef<string | null | undefined>(undefined)
   const [draft, setDraft] = useState('')
   const [addError, setAddError] = useState<string>()
   const [writeError, setWriteError] = useState<string>()
@@ -49,6 +53,24 @@ export function Checklist({ taskId, onGone }: { taskId: string; onGone?: () => v
   const atLimit = items.length >= limits.subtasksPerTask
   const locked = pending || recovery.active
   const disabled = locked || recovery.busy
+
+  useEffect(() => {
+    const target = focusAfter.current
+    if (target === undefined) return
+    focusAfter.current = undefined
+    const control = target === null ? undefined : checkboxes.current.get(target)
+    if (control && !control.hasAttribute('disabled')) {
+      control.focus({ preventScroll: true })
+      return
+    }
+    addInput.current?.focus({ preventScroll: true })
+  }, [items, editingId])
+
+  function nextItemId(id: string): string | null {
+    const current = cache()
+    const index = current.findIndex((item) => item.id === id)
+    return (index === -1 ? undefined : current[index + 1]?.id) ?? null
+  }
 
   function setItems(next: Subtask[]): void {
     client.setQueryData(subtasksKey(taskId), next)
@@ -178,6 +200,7 @@ export function Checklist({ taskId, onGone }: { taskId: string; onGone?: () => v
   }
 
   function cancelRename() {
+    if (editingId !== undefined) focusAfter.current = nextItemId(editingId)
     setEditingId(undefined)
     setEditError(undefined)
   }
@@ -265,7 +288,11 @@ export function Checklist({ taskId, onGone }: { taskId: string; onGone?: () => v
     if (recovery.active || locked) return
     setWriteError(undefined)
     const param = { taskId, subtaskId: item.id }
-    const drop = () => setItems(cache().filter((current) => current.id !== item.id))
+    const next = nextItemId(item.id)
+    const drop = () => {
+      focusAfter.current = next
+      setItems(cache().filter((current) => current.id !== item.id))
+    }
     void run(async () => {
       try {
         await unwrap(await api.api.tasks[':taskId'].subtasks[':subtaskId'].$delete({ param }))
@@ -273,7 +300,9 @@ export function Checklist({ taskId, onGone }: { taskId: string; onGone?: () => v
       } catch (error) {
         const plan = planFor(
           (fetched) => !fetched.some((current) => current.id === item.id),
-          () => {},
+          () => {
+            focusAfter.current = next
+          },
           async () => {
             await unwrap(await api.api.tasks[':taskId'].subtasks[':subtaskId'].$delete({ param }))
             drop()
@@ -318,6 +347,10 @@ export function Checklist({ taskId, onGone }: { taskId: string; onGone?: () => v
                 return (
                   <li key={item.id} className="flex min-w-0 items-center gap-1.5">
                     <Checkbox
+                      ref={(node) => {
+                        if (node) checkboxes.current.set(item.id, node)
+                        else checkboxes.current.delete(item.id)
+                      }}
                       id={checkboxId}
                       checked={item.done}
                       disabled={disabled}
