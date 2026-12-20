@@ -130,7 +130,6 @@ function DropTargetButton({ target, label }: { target: TaskDropTarget; label: st
 type BulkRecovery = {
   input: BulkTaskInput
   phase: RecoveryPhase
-  resubmitLabel?: string
 }
 
 /** One view: its heading, the filters and the grouped rows. Mounted anew for every view. */
@@ -520,25 +519,6 @@ export function TaskPage({ spec }: { spec: ViewSpec }) {
       {!deleteOpen && bulkErrorNotice}
       {!deleteOpen && bulkRecoveryNotice}
 
-      {!wide && activeTaskId && (
-        <section
-          aria-label="Move task to"
-          className="rounded-panel border border-dashed border-accent bg-panel p-2"
-        >
-          <p className="pb-1 text-xs text-fg-muted">Drop the task to move it</p>
-          <div className="flex flex-wrap gap-2">
-            <DropTargetButton target={{ kind: 'today' }} label="Today" />
-            {(projects.data ?? []).map((project) => (
-              <DropTargetButton
-                key={project.id}
-                target={{ kind: 'project', projectId: project.id }}
-                label={project.name}
-              />
-            ))}
-          </div>
-        </section>
-      )}
-
       <p role="status" className="text-fg-muted empty:hidden">
         {filtering && tasks && !list.isPlaceholderData
           ? `${tasks.length} matching ${tasks.length === 1 ? 'task' : 'tasks'}`
@@ -607,6 +587,26 @@ export function TaskPage({ spec }: { spec: ViewSpec }) {
           ))
         )}
       </div>
+
+      {/* Out of the list flow so appearing mid-drag never shifts the rows under the pointer. */}
+      {!wide && activeTaskId && (
+        <section
+          aria-label="Move task to"
+          className="fixed inset-x-3 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-3xl rounded-panel border border-dashed border-accent bg-panel p-2 shadow-paper"
+        >
+          <p className="pb-1 text-xs text-fg-muted">Drop the task to move it</p>
+          <div className="flex flex-wrap gap-2">
+            <DropTargetButton target={{ kind: 'today' }} label="Today" />
+            {(projects.data ?? []).map((project) => (
+              <DropTargetButton
+                key={project.id}
+                target={{ kind: 'project', projectId: project.id }}
+                label={project.name}
+              />
+            ))}
+          </div>
+        </section>
+      )}
 
       <Dialog
         open={deleteOpen}

@@ -231,6 +231,42 @@ describe('dragging a task to move it', () => {
     )
   })
 
+  it('shows the list targets as a fixed overlay without reflowing the rows', async () => {
+    stubMatchMedia({ width: 360 })
+    const fetch = bulkServer()
+    await renderTasks(fetch)
+    const drag = await main().findByRole('button', { name: 'Drag Pay rent' })
+    const row = document.querySelector('#main [data-task="t1"]') as HTMLElement
+    const list = row.closest('ul') as HTMLElement
+    const before = {
+      row: row.className,
+      list: list.className,
+      section: list.parentElement?.className,
+    }
+    stubRects((element) => {
+      if (element.matches('[data-task="t1"]')) return rect(500, 300, 400, 60)
+      if (element.matches('#main [data-drop-target="project-p1"]')) return rect(50, 300, 100, 40)
+      if (element.matches('#main [data-drop-target="today"]')) return rect(50, 360, 100, 40)
+      return undefined
+    })
+    mouseDown(drag, 500, 320)
+    const region = await main().findByRole('region', { name: 'Move task to' })
+    await settleDrag()
+
+    expect(region).toHaveClass('fixed')
+    expect(region).not.toContainElement(list)
+    for (const layoutClass of before.row.split(' ')) expect(row).toHaveClass(layoutClass)
+    expect(list.className).toBe(before.list)
+    expect(list.parentElement?.className).toBe(before.section)
+    const targets = within(region).getAllByRole('button')
+    expect(targets.map((target) => target.tagName)).toEqual(['BUTTON', 'BUTTON', 'BUTTON'])
+    expect(targets.every((target) => !(target as HTMLButtonElement).disabled)).toBe(true)
+    for (const target of targets) {
+      ;(target as HTMLButtonElement).focus()
+      expect(target).toHaveFocus()
+    }
+  })
+
   it('does nothing when the row is dropped away from a target', async () => {
     stubMatchMedia({ width: 1280 })
     const fetch = bulkServer()

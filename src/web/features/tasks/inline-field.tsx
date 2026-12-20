@@ -109,7 +109,7 @@ export function InlineField({
         giveFocusBack.current = true
         close()
       } else {
-        setRecovery({ phase: 'not-applied', resubmitLabel: 'Resubmit' })
+        setRecovery({ phase: 'not-applied' })
       }
     } catch {
       setRecovery({ phase: 'check-failed' })

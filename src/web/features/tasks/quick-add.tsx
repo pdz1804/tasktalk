@@ -10,7 +10,7 @@ import { Input } from '../../components/ui/input.tsx'
 import { Select } from '../../components/ui/select.tsx'
 import { api, unwrap } from '../../lib/api.ts'
 import { invalidateAll } from '../../lib/query.ts'
-import { checkCreated, isTimeout, messageOf } from './mutations.ts'
+import { checkCreated, isTimeout, knownMatches, messageOf } from './mutations.ts'
 import { priorityOptions } from './priority.ts'
 import { RecoveryNotice } from './recovery.tsx'
 import type { RecoveryUi } from './recovery.tsx'
@@ -45,7 +45,7 @@ export function QuickAdd({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
   const [status, setStatus] = useState<string>()
-  const [pending, setPending] = useState<QuickAddInput>()
+  const [pending, setPending] = useState<{ input: QuickAddInput; seen: ReadonlySet<string> }>()
   const [recovery, setRecovery] = useState<RecoveryUi>()
 
   const locked = saving || recovery !== undefined
@@ -62,7 +62,10 @@ export function QuickAdd({
     setError(undefined)
     setRecovery(undefined)
     setStatus(undefined)
+    let seen: ReadonlySet<string> | undefined
     try {
+      // A matching task that existed before the send must not later pass as the new one.
+      seen = await knownMatches(today, input)
       await unwrap(
         await api.api.tasks.$post({
           json: {
@@ -78,8 +81,8 @@ export function QuickAdd({
       setStatus('The task was added.')
       void invalidateAll(client)
     } catch (sendError) {
-      if (isTimeout(sendError)) {
-        setPending(input)
+      if (isTimeout(sendError) && seen) {
+        setPending({ input, seen })
         setRecovery({ phase: 'unknown' })
       } else {
         setError(messageOf(sendError))
@@ -115,7 +118,7 @@ export function QuickAdd({
     if (!pending) return
     setRecovery({ phase: 'checking' })
     try {
-      if (await checkCreated(today, pending)) {
+      if (await checkCreated(today, pending.input, pending.seen)) {
         reset()
         setPending(undefined)
         setRecovery(undefined)
@@ -192,7 +195,7 @@ export function QuickAdd({
             className="text-sm"
             onTryAgain={() => void tryAgain()}
             onResubmit={() => {
-              if (pending) void send(pending)
+              if (pending) void send(pending.input)
             }}
             onDismiss={() => {
               setRecovery(undefined)

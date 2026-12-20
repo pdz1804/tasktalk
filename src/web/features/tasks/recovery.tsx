@@ -5,12 +5,10 @@ export const TIMEOUT_UNKNOWN = 'The request took too long. The outcome is unknow
 export const NOT_APPLIED = 'The change was not saved.'
 export const CHECK_FAILED = 'Could not check the server. Try again.'
 
-export type RecoveryPhase = 'unknown' | 'checking' | 'check-failed' | 'not-applied' | 'applied'
+export type RecoveryPhase = 'unknown' | 'checking' | 'check-failed' | 'not-applied'
 
 export interface RecoveryUi {
   phase: RecoveryPhase
-  appliedMessage?: string
-  resubmitLabel?: string
 }
 
 interface RecoveryNoticeProps {
@@ -32,13 +30,6 @@ export function RecoveryNotice({
   onDismiss,
   className,
 }: RecoveryNoticeProps) {
-  if (state.phase === 'applied') {
-    return (
-      <p role="status" className={cn('text-sm text-fg-muted', className)}>
-        {state.appliedMessage ?? 'The change was saved.'}
-      </p>
-    )
-  }
   if (state.phase === 'checking') {
     return (
       <div className={cn('flex flex-wrap items-center gap-2 text-sm', className)}>
@@ -54,7 +45,7 @@ export function RecoveryNotice({
       <div className={cn('flex flex-wrap items-center gap-2 text-sm', className)}>
         <p role="alert">{NOT_APPLIED}</p>
         <Button size="md" onClick={onResubmit}>
-          {state.resubmitLabel ?? 'Resubmit'}
+          Resubmit
         </Button>
         {onDismiss && (
           <Button size="md" variant="ghost" onClick={onDismiss}>
@@ -70,6 +61,11 @@ export function RecoveryNotice({
       <Button size="md" onClick={onTryAgain}>
         Try again
       </Button>
+      {onDismiss && (
+        <Button size="md" variant="ghost" onClick={onDismiss}>
+          Dismiss
+        </Button>
+      )}
     </div>
   )
 }

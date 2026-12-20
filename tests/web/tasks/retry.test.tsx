@@ -3,10 +3,14 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { addDays, localDate } from '../../../src/shared/dates.ts'
 import type { Task } from '../../../src/shared/tasks.ts'
-import { NOT_APPLIED, TIMEOUT_UNKNOWN } from '../../../src/web/features/tasks/recovery.tsx'
+import {
+  CHECK_FAILED,
+  NOT_APPLIED,
+  TIMEOUT_UNKNOWN,
+} from '../../../src/web/features/tasks/recovery.tsx'
 import { stubBrowserApis, stubMatchMedia } from '../foundation/helpers.tsx'
 import { makeTask } from './fixtures.ts'
-import { renderTasks, server, timeoutFirst } from './helpers.tsx'
+import { failure, renderTasks, server, timeoutFirst } from './helpers.tsx'
 
 const today = localDate()
 const main = () => within(screen.getByRole('main'))
@@ -98,6 +102,60 @@ describe('a quick add that times out', () => {
     expect(base.calls.filter((call) => call.method === 'POST')).toHaveLength(0)
     expect(title).toHaveValue('')
     expect(title).toBeEnabled()
+  })
+
+  it('does not count a task that was already there as the new one', async () => {
+    const user = userEvent.setup()
+    const existing = makeTask({ id: 'old', title: 'Buy milk' })
+    const base = server(() => [existing], {
+      'POST /api/tasks': ({ body }) =>
+        Response.json(makeTask({ id: 'new', title: (body as { title: string }).title }), {
+          status: 201,
+        }),
+    })
+    const timed = timeoutFirst(base, 'POST', '/api/tasks')
+    await renderTasks(timed.fetch)
+    await screen.findByRole('link', { name: 'Home, 3 open' })
+    const title = main().getByRole('textbox', { name: 'Quick add title' })
+    await user.type(title, 'Buy milk')
+    await user.click(main().getByRole('button', { name: 'Quick add' }))
+
+    expect(await main().findByText(TIMEOUT_UNKNOWN)).toBeInTheDocument()
+    await user.click(main().getByRole('button', { name: 'Try again' }))
+    expect(await main().findByText(NOT_APPLIED)).toBeInTheDocument()
+    expect(timed.attempts()).toBe(1)
+  })
+
+  it('offers Dismiss when the check fails, which unlocks quick add and keeps the values', async () => {
+    const user = userEvent.setup()
+    let failList = false
+    const base = server(() => [], {
+      'GET /api/tasks': () =>
+        failList ? failure(500, 'INTERNAL', 'Something broke.') : Response.json([]),
+      'POST /api/tasks': ({ body }) =>
+        Response.json(makeTask({ id: 'new', title: (body as { title: string }).title }), {
+          status: 201,
+        }),
+    })
+    const timed = timeoutFirst(base, 'POST', '/api/tasks')
+    await renderTasks(timed.fetch)
+    await screen.findByRole('link', { name: 'Home, 3 open' })
+    const title = main().getByRole('textbox', { name: 'Quick add title' })
+    await user.type(title, 'Buy milk')
+    await user.click(main().getByRole('button', { name: 'Quick add' }))
+
+    expect(await main().findByText(TIMEOUT_UNKNOWN)).toBeInTheDocument()
+    expect(main().getByRole('button', { name: 'Dismiss' })).toBeEnabled()
+    failList = true
+    await user.click(main().getByRole('button', { name: 'Try again' }))
+    expect(await main().findByText(CHECK_FAILED)).toBeInTheDocument()
+    await user.click(main().getByRole('button', { name: 'Dismiss' }))
+
+    expect(main().queryByText(CHECK_FAILED)).toBeNull()
+    expect(title).toBeEnabled()
+    expect(title).toHaveValue('Buy milk')
+    expect(main().getByRole('button', { name: 'Quick add' })).toBeEnabled()
+    expect(timed.attempts()).toBe(1)
   })
 })
 

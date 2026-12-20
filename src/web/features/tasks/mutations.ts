@@ -247,29 +247,44 @@ export async function checkBulkApplied(today: string, input: BulkTaskInput): Pro
   })
 }
 
-/** Checks a timed-out quick add by looking for the exact task on the server. */
-export async function checkCreated(
-  today: string,
-  input: {
-    title: string
-    dueDate: string | null
-    priority: Priority
-    projectId: string | undefined
-  },
-): Promise<boolean> {
+interface QuickAddMatchInput {
+  title: string
+  dueDate: string | null
+  priority: Priority
+  projectId: string | undefined
+}
+
+async function matchingTasks(today: string, input: QuickAddMatchInput): Promise<Task[]> {
   // The search text is capped below the title limit; the exact title decides the match.
   const found = await unwrap(
     await api.api.tasks.$get({
       query: { today, status: 'all', q: input.title.slice(0, 100) },
     }),
   )
-  return found.some(
+  return found.filter(
     (task) =>
       task.title === input.title &&
       (task.dueDate ?? null) === input.dueDate &&
       task.priority === input.priority &&
       (input.projectId === undefined || task.projectId === input.projectId),
   )
+}
+
+/** Ids of tasks that already match the quick-add input, read before the request is sent. */
+export async function knownMatches(
+  today: string,
+  input: QuickAddMatchInput,
+): Promise<ReadonlySet<string>> {
+  return new Set((await matchingTasks(today, input)).map((task) => task.id))
+}
+
+/** Checks a timed-out quick add by looking for a matching task with an id not seen before sending. */
+export async function checkCreated(
+  today: string,
+  input: QuickAddMatchInput,
+  seen: ReadonlySet<string>,
+): Promise<boolean> {
+  return (await matchingTasks(today, input)).some((task) => !seen.has(task.id))
 }
 
 /** Reads one task to tell whether a timed-out inline change landed; a gone task counts as settled. */

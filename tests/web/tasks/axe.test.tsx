@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { localDate } from '../../../src/shared/dates.ts'
@@ -61,5 +61,22 @@ describe.each(['light', 'dark'] as const)('the task screen in %s', (theme) => {
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByRole('heading', { name: 'Delete 2 tasks?' })).toBeInTheDocument()
     await expectPieceAccessible(document.body)
+  })
+})
+
+describe.each(['light', 'dark'] as const)('the drop targets shown during a drag in %s', (theme) => {
+  it('have no accessibility violations while a drag is active on a phone', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    localStorage.setItem(THEME_KEY, theme)
+    stubMatchMedia({ width: 360 })
+    const fetch = server(() => [makeTask()])
+    const { container } = await renderTasks(fetch, '/inbox')
+    const drag = await main().findByRole('button', { name: 'Drag Pay rent' }, slow)
+    if (theme === 'dark') expect(document.documentElement).toHaveClass('dark')
+    else expect(document.documentElement).not.toHaveClass('dark')
+    fireEvent.mouseDown(drag, { button: 0, clientX: 500, clientY: 320 })
+    fireEvent.mouseMove(document, { clientX: 510, clientY: 320 })
+    await main().findByRole('region', { name: 'Move task to' })
+    await expectNoViolations(container)
   })
 })
