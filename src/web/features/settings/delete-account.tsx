@@ -1,5 +1,5 @@
 import { CircleAlert } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { deleteAccountInputSchema } from '../../../shared/auth.ts'
 import { Button } from '../../components/ui/button.tsx'
@@ -22,6 +22,22 @@ export function DeleteAccountSection() {
   const [unknownOutcome, setUnknownOutcome] = useState(false)
   const [sending, setSending] = useState(false)
   const [checking, setChecking] = useState(false)
+  const emailRef = useRef<HTMLInputElement>(null)
+  const passwordRef = useRef<HTMLInputElement>(null)
+
+  // Puts the cursor on the first field that needs fixing. Typing only removes messages, so it
+  // never moves focus.
+  const [refused, setRefused] = useState<Partial<Record<Field, string>> | null>(null)
+  useEffect(() => {
+    if (!refused) return
+    const target = refused.email ? emailRef : passwordRef
+    target.current?.focus()
+  }, [refused])
+
+  function refuse(next: Partial<Record<Field, string>>) {
+    setErrors(next)
+    setRefused(next)
+  }
 
   function change(name: Field, value: string) {
     setValues((current) => ({ ...current, [name]: value }))
@@ -41,7 +57,7 @@ export function DeleteAccountSection() {
         const name = issue.path[0]
         if (name === 'email' || name === 'currentPassword') next[name] ??= issue.message
       }
-      setErrors(next)
+      refuse(next)
       setFormError(undefined)
       return
     }
@@ -63,7 +79,7 @@ export function DeleteAccountSection() {
           if (name === 'email' || name === 'currentPassword') next[name] = message
         }
         if (Object.keys(next).length > 0) {
-          setErrors(next)
+          refuse(next)
           return
         }
       }
@@ -121,6 +137,7 @@ export function DeleteAccountSection() {
           </Button>
         )}
         <FormField
+          ref={emailRef}
           label="Email"
           type="email"
           name="email"
@@ -132,6 +149,7 @@ export function DeleteAccountSection() {
           onChange={(event) => change('email', event.target.value)}
         />
         <FormField
+          ref={passwordRef}
           label="Current password"
           type="password"
           name="currentPassword"

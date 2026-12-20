@@ -81,7 +81,7 @@ export function SessionsSection() {
     try {
       const alive = await checkSession()
       if (!alive) return
-      await queryClient.refetchQueries({ queryKey: sessionsKey })
+      await queryClient.refetchQueries({ queryKey: sessionsKey }, { throwOnError: true })
       const remaining = queryClient
         .getQueryData<{ sessions: Session[] }>(sessionsKey)
         ?.sessions.some((session) => session.id === target.id)
@@ -91,7 +91,7 @@ export function SessionsSection() {
           : 'That session is no longer listed.',
       )
     } catch {
-      setFailure({ ...failure, message: 'Could not check your sessions. Try again.' })
+      setFailure({ ...failure, message: 'Could not check your sessions.' })
     } finally {
       setChecking(false)
     }

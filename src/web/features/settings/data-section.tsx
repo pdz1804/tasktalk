@@ -32,7 +32,9 @@ function save(blob: Blob, filename: string) {
   document.body.append(link)
   link.click()
   link.remove()
-  URL.revokeObjectURL(url)
+  // The browser starts reading the blob URL after click returns, so revoking in the same tick can
+  // cancel the download.
+  setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
 const oversizedMessage = (size?: number) =>

@@ -109,6 +109,38 @@ describe('sessions', () => {
     expect(router.state.location.pathname).toBe('/settings')
   })
 
+  it('keeps the alert and Try again when the re-check cannot refresh the sessions', async () => {
+    const me = session()
+    let sessionsCalls = 0
+    const { user, fetch } = await openSettings({
+      'GET /api/me': me.handler,
+      'GET /api/auth/sessions': () => {
+        sessionsCalls += 1
+        return sessionsCalls === 1 ? Response.json({ sessions: sessionsFixture }) : timedOut()
+      },
+      'DELETE /api/auth/sessions/s-other': timedOut,
+    })
+    const items = await sessionItems()
+    await user.click(within(items[1]!).getByRole('button', { name: /revoke/i }))
+    await sessionsSection().findByRole('alert')
+
+    await user.click(sessionsSection().getByRole('button', { name: 'Try again' }))
+    await waitFor(() => {
+      const alert = sessionsSection()
+        .getAllByRole('alert')
+        .find((node: HTMLElement) => node.textContent?.includes('Could not check your sessions'))
+      expect(alert).toBeDefined()
+      expect(alert).toHaveTextContent(
+        'Could not check your sessions. Try again to check your sessions first.',
+      )
+      expect(alert).not.toHaveTextContent(/Try again\. Try again/)
+      expect(within(alert!.parentElement!).getByRole('button', { name: 'Try again' })).toBeEnabled()
+    })
+    expect(fetch.calls.filter((call) => call.method === 'DELETE')).toHaveLength(1)
+    expect(fetch.calls.filter((call) => call.path === '/api/me')).toHaveLength(2)
+    expect(sessionsCalls).toBe(2)
+  })
+
   it('returns to sign-in when the session ended before a revoke timeout check', async () => {
     const me = session()
     const { user, router, queryClient } = await openSettings({

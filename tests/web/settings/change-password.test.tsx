@@ -7,6 +7,7 @@ import {
   openSettings,
   section,
   session,
+  sessionsFixture,
   setUpBrowser,
   timedOut,
 } from './helpers.tsx'
@@ -129,6 +130,55 @@ describe('change password', () => {
     await waitFor(() =>
       expect(fetch.calls.filter((call) => call.method === 'POST')).toHaveLength(2),
     )
+  })
+
+  it('keeps the unknown-outcome alert and Try again when the re-check cannot refresh the sessions', async () => {
+    const me = session()
+    let sessionsCalls = 0
+    const { user, fetch } = await openSettings({
+      'GET /api/me': me.handler,
+      'GET /api/auth/sessions': () => {
+        sessionsCalls += 1
+        return sessionsCalls === 1 ? Response.json({ sessions: sessionsFixture }) : timedOut()
+      },
+      'POST /api/auth/password': timedOut,
+    })
+    await fill(user, 'old-password', 'new-password')
+    await user.click(changeSection().getByRole('button', { name: 'Change password' }))
+    await changeSection().findByRole('alert')
+
+    await user.click(changeSection().getByRole('button', { name: 'Try again' }))
+    await waitFor(() =>
+      expect(changeSection().getByRole('alert')).toHaveTextContent(
+        'Could not check your session. Try again.',
+      ),
+    )
+    expect(changeSection().getByRole('button', { name: 'Try again' })).toBeEnabled()
+    expect(changeSection().getByRole('button', { name: 'Change password' })).toBeDisabled()
+    expect(currentBox()).toHaveValue('old-password')
+    expect(newBox()).toHaveValue('new-password')
+    expect(fetch.calls.filter((call) => call.method === 'POST')).toHaveLength(1)
+  })
+
+  it('moves focus to the first invalid field after validation fails', async () => {
+    const { user } = await openSettings()
+    await user.click(changeSection().getByRole('button', { name: 'Change password' }))
+    expect(currentBox()).toHaveFocus()
+
+    await fill(user, 'old-password', 'short')
+    await user.click(changeSection().getByRole('button', { name: 'Change password' }))
+    expect(newBox()).toHaveFocus()
+  })
+
+  it('focuses the field the server reports as invalid', async () => {
+    const invalid = failure(400, 'VALIDATION_ERROR', 'Some fields are not valid.', {
+      newPassword: 'Choose another password.',
+    })
+    const { user } = await openSettings({ 'POST /api/auth/password': invalid })
+    await fill(user, 'old-password', 'new-password')
+    await user.click(changeSection().getByRole('button', { name: 'Change password' }))
+    await waitFor(() => expect(newBox()).toHaveAccessibleDescription(/choose another password/i))
+    expect(newBox()).toHaveFocus()
   })
 
   it('returns to sign-in when the session ended before Try again checks it', async () => {

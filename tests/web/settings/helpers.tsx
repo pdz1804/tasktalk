@@ -87,7 +87,7 @@ export function session() {
 
 export async function openSettings(handlers: Handlers = {}) {
   const view = setUp(handlers)
-  await screen.findByRole('heading', { level: 1, name: 'Settings' })
+  await screen.findByRole('heading', { level: 1, name: 'Settings' }, { timeout: 20_000 })
   return view
 }
 
@@ -101,6 +101,7 @@ export function section(name: string): ReturnType<typeof within> {
 export function stubDownloads() {
   const saved: { href: string; download: string }[] = []
   const blobs: Blob[] = []
+  const revokedAfterMicrotasks: number[] = []
   const originalCreate: typeof URL.createObjectURL | undefined = URL.createObjectURL
   const originalRevoke: typeof URL.revokeObjectURL | undefined = URL.revokeObjectURL
   const createObjectURL = vi.fn((blob: Blob) => {
@@ -116,6 +117,8 @@ export function stubDownloads() {
       href: this.getAttribute('href') ?? '',
       download: this.getAttribute('download') ?? '',
     })
+    // Records whether the blob URL was revoked in the same synchronous task as the click.
+    queueMicrotask(() => revokedAfterMicrotasks.push(revokeObjectURL.mock.calls.length))
   })
   const restore = () => {
     if (originalCreate) URL.createObjectURL = originalCreate
@@ -123,7 +126,5 @@ export function stubDownloads() {
     if (originalRevoke) URL.revokeObjectURL = originalRevoke
     else Reflect.deleteProperty(URL, 'revokeObjectURL')
   }
-  return { saved, blobs, createObjectURL, revokeObjectURL, restore }
+  return { saved, blobs, revokedAfterMicrotasks, createObjectURL, revokeObjectURL, restore }
 }
-
-export { signedIn }

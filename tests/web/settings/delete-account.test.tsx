@@ -50,9 +50,27 @@ describe('delete account', () => {
     await waitFor(() =>
       expect(emailBox()).toHaveAccessibleDescription('Enter the email address for this account.'),
     )
+    expect(emailBox()).toHaveFocus()
     expect(deleteSection().queryByRole('alert')).not.toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/settings')
     expect(fetch.calls.filter((call) => call.method === 'POST')).toHaveLength(1)
+  })
+
+  it('moves focus to the first invalid field after validation fails', async () => {
+    const { user } = await openSettings()
+    await user.click(deleteSection().getByRole('button', { name: 'Delete account' }))
+    expect(emailBox()).toHaveFocus()
+
+    await user.type(emailBox(), 'not-an-address')
+    await user.type(passwordBox(), 'old-password')
+    await user.click(deleteSection().getByRole('button', { name: 'Delete account' }))
+    expect(emailBox()).toHaveFocus()
+
+    await user.clear(emailBox())
+    await user.type(emailBox(), 'su@example.com')
+    await user.clear(passwordBox())
+    await user.click(deleteSection().getByRole('button', { name: 'Delete account' }))
+    expect(passwordBox()).toHaveFocus()
   })
 
   it('shows a wrong current password and keeps the session', async () => {

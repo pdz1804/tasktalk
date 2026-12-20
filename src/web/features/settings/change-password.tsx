@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { CircleAlert } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { changePasswordInputSchema } from '../../../shared/auth.ts'
 import { limits } from '../../../shared/limits.ts'
@@ -26,6 +26,22 @@ export function ChangePasswordSection() {
   const [unknownOutcome, setUnknownOutcome] = useState(false)
   const [sending, setSending] = useState(false)
   const [checking, setChecking] = useState(false)
+  const currentRef = useRef<HTMLInputElement>(null)
+  const newRef = useRef<HTMLInputElement>(null)
+
+  // Puts the cursor on the first field that needs fixing. Typing only removes messages, so it
+  // never moves focus.
+  const [refused, setRefused] = useState<Partial<Record<Field, string>> | null>(null)
+  useEffect(() => {
+    if (!refused) return
+    const target = refused.currentPassword ? currentRef : newRef
+    target.current?.focus()
+  }, [refused])
+
+  function refuse(next: Partial<Record<Field, string>>) {
+    setErrors(next)
+    setRefused(next)
+  }
 
   function change(name: Field, value: string) {
     setValues((current) => ({ ...current, [name]: value }))
@@ -45,7 +61,7 @@ export function ChangePasswordSection() {
         const name = issue.path[0]
         if (name === 'currentPassword' || name === 'newPassword') next[name] ??= issue.message
       }
-      setErrors(next)
+      refuse(next)
       setFormError(undefined)
       return
     }
@@ -67,7 +83,7 @@ export function ChangePasswordSection() {
           if (name === 'currentPassword' || name === 'newPassword') next[name] = message
         }
         if (Object.keys(next).length > 0) {
-          setErrors(next)
+          refuse(next)
           return
         }
       }
@@ -87,7 +103,7 @@ export function ChangePasswordSection() {
     try {
       const alive = await checkSession()
       if (!alive) return
-      await queryClient.refetchQueries({ queryKey: sessionsKey })
+      await queryClient.refetchQueries({ queryKey: sessionsKey }, { throwOnError: true })
       setUnknownOutcome(false)
       setNotice(
         'You are still signed in. Check your sessions, then submit the form again if you still want to change your password.',
@@ -131,6 +147,7 @@ export function ChangePasswordSection() {
           </Button>
         )}
         <FormField
+          ref={currentRef}
           label="Current password"
           type="password"
           name="currentPassword"
@@ -140,6 +157,7 @@ export function ChangePasswordSection() {
           onChange={(event) => change('currentPassword', event.target.value)}
         />
         <FormField
+          ref={newRef}
           label="New password"
           type="password"
           name="newPassword"

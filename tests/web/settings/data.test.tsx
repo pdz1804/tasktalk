@@ -66,7 +66,8 @@ describe('data export', () => {
     await waitFor(() => expect(downloads.saved).toHaveLength(1))
     expect(downloads.saved[0]).toEqual({ href: 'blob:mock-url', download: 'tasktalk-export.json' })
     expect(await downloads.blobs[0]!.text()).toBe(jsonBody)
-    expect(downloads.revokeObjectURL).toHaveBeenCalledWith('blob:mock-url')
+    await waitFor(() => expect(downloads.revokedAfterMicrotasks).toEqual([0]))
+    await waitFor(() => expect(downloads.revokeObjectURL).toHaveBeenCalledWith('blob:mock-url'))
 
     await user.click(dataSection().getByRole('button', { name: 'Export CSV' }))
     await waitFor(() => expect(downloads.saved).toHaveLength(2))
