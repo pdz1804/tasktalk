@@ -1,10 +1,10 @@
 ---
 id: 0003
 title: TaskTalk v0.3.0, productivity and account
-status: accepted
-version: 1.1
+status: done
+version: 1.2
 created: 2026-12-17
-updated: 2026-12-17
+updated: 2026-12-20
 target_release: v0.3.0
 ---
 
@@ -63,3 +63,4 @@ For `GET /api/tasks/counts`, send the existing `today=YYYY-MM-DD` with a browser
 |---|---|---|
 | 1.0 | 2026-12-17 | Initial v0.3.0 specification based on the Flow phase |
 | 1.1 | 2026-12-17 | Define recurrence and bulk behavior, transfer and account contracts, shortcut routing, local-day progress and request recovery |
+| 1.2 | 2026-12-20 | Status from accepted to done after the release check; no change to the content |
