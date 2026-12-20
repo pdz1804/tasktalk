@@ -149,8 +149,8 @@ for (const [width, height] of [
       if (spot.hiddenBy.length > 0) hidden.push(`${spot.name} under ${spot.hiddenBy.join(', ')}`)
       await page.keyboard.press('Shift+Tab')
     }
-    // The checkbox, title, due date, priority and edit button of every row.
-    expect(controls).toBe(20 * 5)
+    // The drag handle, checkbox, title, due date, priority, move and edit button of every row.
+    expect(controls).toBe(20 * 7)
     expect(hidden).toEqual([])
   })
 }
