@@ -1,5 +1,5 @@
 import { expect, signInNewAccount, test, today, watchForErrors } from './support/fixtures.ts'
-import { answered, chat, main, rows, say, sidebar } from './support/ui.ts'
+import { answered, chat, main, row, rows, say, sidebar } from './support/ui.ts'
 
 test('one person never sees or changes the tasks of another', async ({
   page,
@@ -13,7 +13,9 @@ test('one person never sees or changes the tasks of another', async ({
     projectId: project.id,
     labels: ['private'],
     dueDate: today(),
+    recurrence: { kind: 'daily' },
   })
+  await a.api.post(`/tasks/${task.id}/subtasks`, { title: 'Water the rose' })
 
   // One in the Inbox and one still to come, so those views have something of A's to leak.
   await a.api.addTask({ title: 'Hidden private note' })
@@ -60,6 +62,21 @@ test('one person never sees or changes the tasks of another', async ({
   await page.goto('/today')
   await expect(rows(page)).toHaveCount(1)
   await expect(page.locator('body')).not.toContainText('My own chore')
+  const rose = row(page, 'Plant the private rose')
+  await expect(rose).toContainText('0 of 1 subtasks done')
+  await expect(rose).toContainText('Repeats')
+
+  await page.reload()
+  const reloaded = row(page, 'Plant the private rose')
+  await expect(reloaded).toContainText('0 of 1 subtasks done')
+  await expect(reloaded).toContainText('Repeats')
+  await main(page).getByRole('button', { name: 'Edit details of Plant the private rose' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Edit task' })
+  await expect(dialog.getByText('Water the rose')).toBeVisible()
+  await expect(dialog.getByRole('combobox', { name: 'Repeat' })).toHaveText('Daily')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+
   expect(errors).toEqual([])
   await other.close()
 })
