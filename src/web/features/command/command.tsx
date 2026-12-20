@@ -287,7 +287,6 @@ function CommandContent({ request }: { request: Extract<DialogRequest, { kind: '
                 id={`command-option-${index}`}
                 role="option"
                 tabIndex={-1}
-                aria-label={`${option.label} ${option.detail}`}
                 aria-selected={index === selectedIndex}
                 type="button"
                 className={`flex w-full items-center justify-between rounded-control px-3 py-2 text-left hover:bg-hover ${index === selectedIndex ? 'bg-hover' : ''}`}
@@ -299,7 +298,7 @@ function CommandContent({ request }: { request: Extract<DialogRequest, { kind: '
                 }}
                 onClick={option.action}
               >
-                <span>{option.label}</span>
+                <span>{option.label}</span>{' '}
                 <span className="text-xs text-fg-muted">{option.detail}</span>
               </button>
             </li>

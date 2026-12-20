@@ -144,6 +144,17 @@ describe('real command feature', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/settings'))
   })
 
+  it('names palette options from their visible text', async () => {
+    const user = userEvent.setup()
+    renderRealApp()
+    await screen.findByRole('complementary', { name: 'Sidebar' })
+    await user.keyboard('{Control>}k{/Control}')
+    const option = await screen.findByRole('option', { name: 'New task Action' })
+    expect(option).toHaveAccessibleName('New task Action')
+    expect(option).toHaveTextContent('New task Action')
+    await expectPieceAccessible(screen.getByRole('dialog', { name: 'Command palette' }))
+  })
+
   it('queries open and completed tasks globally with status all and reveals a selected task', async () => {
     const user = userEvent.setup()
     const fetch = appFetch()
