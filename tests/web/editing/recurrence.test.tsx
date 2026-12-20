@@ -224,6 +224,22 @@ describe('task repeat rules', () => {
     expect(t.sent('POST')).toEqual([])
   })
 
+  it('clears a repeat error when the repeat kind changes', async () => {
+    const t = setUp({ 'POST /api/tasks': created })
+    await t.open(create)
+    await t.user.type(box('Title'), 'Water plants')
+    await t.user.type(screen.getByLabelText('Due date'), '2026-03-07')
+    await chooseRepeat(t, 'Weekly')
+    await t.user.click(button('Add task'))
+
+    expect(repeat()).toHaveAccessibleDescription('Choose at least one weekday.')
+
+    await chooseRepeat(t, 'Daily')
+
+    expect(repeat()).not.toHaveAccessibleDescription('Choose at least one weekday.')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('refuses an interval outside 1 to 365 days', async () => {
     const t = setUp({ 'POST /api/tasks': created })
     await t.open(create)

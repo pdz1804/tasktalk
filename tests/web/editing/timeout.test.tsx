@@ -189,6 +189,41 @@ describe('recovering from a timed-out write', () => {
     expect(box('Title')).toHaveValue('Buy milk')
   })
 
+  it('offers to add a task again when the task list could not be read before a timed-out create', async () => {
+    const lost = timeout()
+    let reads = 0
+    let posts = 0
+    const t = setUp({
+      'GET /api/tasks': () => {
+        reads += 1
+        return reads === 1 ? failure(500, 'INTERNAL', 'Broke.')() : Response.json([])
+      },
+      'POST /api/tasks': () => {
+        posts += 1
+        if (posts === 1) return lost()
+        return Response.json({ ...task, id: 'new-task', title: 'Buy milk' }, { status: 201 })
+      },
+    })
+    await t.open(create)
+    await t.user.type(box('Title'), 'Buy milk')
+    await t.user.click(button('Add task'))
+    await screen.findByText(/outcome is unknown/i)
+    expect(reads).toBe(1)
+
+    await t.user.click(button('Try again'))
+
+    expect(await screen.findByText(/may or may not have been saved/i)).toBeInTheDocument()
+    expect(reads).toBe(1)
+    expect(posts).toBe(1)
+    expect(box('Title')).toHaveValue('Buy milk')
+
+    await t.user.click(button('Add task again'))
+
+    await closed()
+    expect(posts).toBe(2)
+    expect(t.invalidated()).toBe(true)
+  })
+
   it('closes a new task when the check finds a matching task with a new id', async () => {
     const lost = timeout()
     const created = {
@@ -392,6 +427,41 @@ describe('recovering from a timed-out write', () => {
     expect(await screen.findByText(/does not have this change yet/i)).toBeInTheDocument()
     expect(posts).toBe(1)
     expect(input).toHaveValue('home')
+  })
+
+  it('offers to create a project again when the list could not be read before a timed-out create', async () => {
+    const lost = timeout()
+    let reads = 0
+    let posts = 0
+    const t = setUp({
+      'GET /api/projects': () => {
+        reads += 1
+        return reads === 1 ? failure(500, 'INTERNAL', 'Broke.')() : Response.json(projects)
+      },
+      'POST /api/projects': () => {
+        posts += 1
+        if (posts === 1) return lost()
+        return Response.json({ ...projects[1], id: 'garden', name: 'Garden' }, { status: 201 })
+      },
+    })
+    await t.open({ kind: 'project', mode: 'create' })
+    const input = await screen.findByRole('textbox', { name: 'Name' })
+    await t.user.type(input, 'Garden{Enter}')
+    await screen.findByText(/outcome is unknown/i)
+    expect(reads).toBe(1)
+
+    await t.user.click(button('Try again'))
+
+    expect(await screen.findByText(/may or may not have been saved/i)).toBeInTheDocument()
+    expect(reads).toBe(1)
+    expect(posts).toBe(1)
+    expect(input).toHaveValue('Garden')
+
+    await t.user.click(button('Create again'))
+
+    await closed()
+    expect(posts).toBe(2)
+    expect(t.invalidated()).toBe(true)
   })
 
   it('closes a new project when the check finds it with a new id', async () => {

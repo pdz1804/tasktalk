@@ -12,7 +12,7 @@ import { TimeoutNotice, useTimeoutRetry } from './retry.tsx'
 import type { CheckOutcome } from './retry.tsx'
 import { useSubmit } from './use-submit.ts'
 
-interface ConfirmDialogProps {
+interface ConfirmDialogBaseProps {
   title: string
   description?: string | undefined
   confirmLabel: string
@@ -21,13 +21,6 @@ interface ConfirmDialogProps {
   onConfirm: () => void | Promise<void>
   onCancel: () => void
   /**
-   * Reads server state after a timed-out write, so Try again can tell whether the action already
-   * took effect before offering to send it again. Without one, the dialog says it could not check.
-   */
-  check?: (() => Promise<CheckOutcome>) | undefined
-  /** Finishes the dialog when a timed-out action is found to have been applied after all. */
-  onApplied?: (() => void | Promise<void>) | undefined
-  /**
    * For a question asked from inside another dialog: give focus back to the control that asked,
    * not to what opened the outer dialog.
    */
@@ -35,6 +28,20 @@ interface ConfirmDialogProps {
   /** Where focus goes on closing, when what opened the dialog is about to leave the page. */
   returnTo?: () => HTMLElement | null
 }
+
+type ConfirmDialogProps = ConfirmDialogBaseProps &
+  (
+    | { check?: undefined; onApplied?: undefined }
+    | {
+        /**
+         * Reads server state after a timed-out write, so Try again can tell whether the action
+         * already took effect before offering to send it again.
+         */
+        check: () => Promise<CheckOutcome>
+        /** Finishes the dialog when a timed-out action is found to have been applied after all. */
+        onApplied: () => void | Promise<void>
+      }
+  )
 
 export function ConfirmDialog({
   title,
@@ -133,15 +140,20 @@ export function BusConfirmDialog({
     void invalidateAll(client)
   }
 
+  const shared = {
+    title: request.title,
+    description: request.description,
+    confirmLabel: request.confirmLabel,
+    destructive: request.destructive,
+    onConfirm: confirm,
+    onCancel: () => closeRequest(request),
+  }
+  const check = request.check
+  if (check === undefined) return <ConfirmDialog {...shared} />
   return (
     <ConfirmDialog
-      title={request.title}
-      description={request.description}
-      confirmLabel={request.confirmLabel}
-      destructive={request.destructive}
-      onConfirm={confirm}
-      onCancel={() => closeRequest(request)}
-      check={request.check}
+      {...shared}
+      check={check}
       onApplied={async () => {
         await request.onApplied?.()
         closeRequest(request)

@@ -153,6 +153,11 @@ export function TaskForm({
     setErrors((old) => ({ ...old, recurrence: undefined }))
   }
 
+  function changeRepeat(next: RepeatState) {
+    if (next.kind !== repeat.kind) setErrors((old) => ({ ...old, recurrence: undefined }))
+    setRepeat(next)
+  }
+
   function add(name: string) {
     const result = addLabel(labels, name, existingLabels)
     if ('error' in result) return setErrors((old) => ({ ...old, labels: result.error }))
@@ -227,22 +232,27 @@ export function TaskForm({
       try {
         await send()
       } catch (error) {
-        const plan = {
-          check: async (): Promise<CheckOutcome> => {
-            if (beforeIds === null)
-              throw new Error('The task list could not be read before saving.')
-            const seen = beforeIds
-            const tasks = await readTaskList()
-            return tasks.some(
-              (item) => matchesCreate(item, parsed.data, inboxId) && !seen.has(item.id),
-            )
-              ? 'applied'
-              : 'not-applied'
-          },
-          applied: () => saved(),
-          resubmit: send,
-          failed: fail,
-        }
+        const seen = beforeIds
+        const plan =
+          seen === null
+            ? {
+                applied: () => saved(),
+                resubmit: send,
+                failed: fail,
+              }
+            : {
+                check: async (): Promise<CheckOutcome> => {
+                  const tasks = await readTaskList()
+                  return tasks.some(
+                    (item) => matchesCreate(item, parsed.data, inboxId) && !seen.has(item.id),
+                  )
+                    ? 'applied'
+                    : 'not-applied'
+                },
+                applied: () => saved(),
+                resubmit: send,
+                failed: fail,
+              }
         if (recovery.catchWrite(error, plan)) return
         fail(error)
       }
@@ -377,7 +387,7 @@ export function TaskForm({
         </div>
         <RepeatField
           state={repeat}
-          onChange={setRepeat}
+          onChange={changeRepeat}
           hasDueDate={hasDueDate}
           disabled={locked}
           error={errors.recurrence}

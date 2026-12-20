@@ -86,25 +86,32 @@ function NameForm({
       try {
         await send()
       } catch (error) {
-        const plan = {
-          check: async (): Promise<CheckOutcome> => {
+        const seen = beforeIds
+        const renaming = project
+        let check: (() => Promise<CheckOutcome>) | undefined
+        if (renaming) {
+          check = async () => {
             const list = await readProjects()
-            if (project) {
-              const current = list.find((item) => item.id === project.id)
-              if (!current) {
-                gone('Project')
-                return 'handled'
-              }
-              return current.name === parsed.data.name ? 'applied' : 'not-applied'
+            const current = list.find((item) => item.id === renaming.id)
+            if (!current) {
+              gone('Project')
+              return 'handled'
             }
-            if (beforeIds === null) {
-              throw new Error('The project list could not be read before saving.')
-            }
-            const seen = beforeIds
-            return list.some((item) => sameName(item.name, parsed.data.name) && !seen.has(item.id))
+            return current.name === parsed.data.name ? 'applied' : 'not-applied'
+          }
+        } else if (seen !== null) {
+          const seenIds = seen
+          check = async () => {
+            const list = await readProjects()
+            return list.some(
+              (item) => sameName(item.name, parsed.data.name) && !seenIds.has(item.id),
+            )
               ? 'applied'
               : 'not-applied'
-          },
+          }
+        }
+        const plan = {
+          ...(check === undefined ? {} : { check }),
           applied: () => saved(),
           resubmit: send,
           failed: fail,
