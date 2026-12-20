@@ -1,7 +1,12 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Input } from '../../components/ui/input.tsx'
 import { cn } from '../../lib/cn.ts'
+import { invalidateAll } from '../../lib/query.ts'
+import type { SaveOutcome } from './mutations.ts'
+import { RecoveryNotice } from './recovery.tsx'
+import type { RecoveryUi } from './recovery.tsx'
 
 interface InlineFieldProps {
   type: 'text' | 'date'
@@ -16,8 +21,10 @@ interface InlineFieldProps {
   maxLength?: number
   /** A message when the text cannot be sent at all. */
   check: (draft: string) => string | undefined
-  /** Sends the change; resolves with the message when it was refused. */
-  save: (draft: string) => Promise<string | undefined>
+  /** Sends the change; a timeout keeps the draft and asks for a server check first. */
+  save: (draft: string) => Promise<SaveOutcome>
+  /** Reads the stored task again and says whether the timed-out draft is what the server has. */
+  recheck: (draft: string) => Promise<boolean>
 }
 
 /**
@@ -34,10 +41,13 @@ export function InlineField({
   maxLength,
   check,
   save,
+  recheck,
 }: InlineFieldProps) {
+  const client = useQueryClient()
   const [draft, setDraft] = useState<string | null>(null)
   const [error, setError] = useState<string>()
   const [saving, setSaving] = useState(false)
+  const [recovery, setRecovery] = useState<RecoveryUi>()
   const input = useRef<HTMLInputElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   const busy = useRef(false)
@@ -58,23 +68,55 @@ export function InlineField({
   const close = () => {
     setDraft(null)
     setError(undefined)
+    setRecovery(undefined)
+  }
+
+  const attempt = async (next: string, byKeyboard: boolean) => {
+    busy.current = true
+    setSaving(true)
+    setError(undefined)
+    setRecovery(undefined)
+    try {
+      const result = await save(next)
+      if (result.ok) {
+        giveFocusBack.current = byKeyboard
+        close()
+        return
+      }
+      if (result.failure.timeout) setRecovery({ phase: 'unknown' })
+      else setError(result.failure.message)
+    } finally {
+      busy.current = false
+      setSaving(false)
+    }
   }
 
   const commit = async (byKeyboard: boolean) => {
-    if (draft === null || busy.current) return
+    // A timed-out write is never sent again by leaving or re-pressing Enter.
+    if (draft === null || busy.current || recovery) return
     // A date typed only in part reads as empty, which must not clear the stored date.
     const problem = input.current?.validity.badInput ? 'Enter a complete date.' : check(draft)
     if (problem) return setError(problem)
-    if (draft !== opened.current) {
-      busy.current = true
-      setSaving(true)
-      const refused = await save(draft)
-      busy.current = false
-      setSaving(false)
-      if (refused) return setError(refused)
+    if (draft !== opened.current) await attempt(draft, byKeyboard)
+    else {
+      giveFocusBack.current = byKeyboard && document.activeElement === input.current
+      close()
     }
-    giveFocusBack.current = byKeyboard && document.activeElement === input.current
-    close()
+  }
+
+  const tryAgain = async () => {
+    if (draft === null) return
+    setRecovery({ phase: 'checking' })
+    try {
+      if (await recheck(draft)) {
+        giveFocusBack.current = true
+        close()
+      } else {
+        setRecovery({ phase: 'not-applied' })
+      }
+    } catch {
+      setRecovery({ phase: 'check-failed' })
+    }
   }
 
   if (draft === null) {
@@ -98,14 +140,14 @@ export function InlineField({
   }
 
   return (
-    <span className={cn('flex min-w-0 flex-col', type === 'text' && 'w-full')}>
+    <div className={cn('flex min-w-0 flex-col', type === 'text' && 'w-full')}>
       <Input
         ref={input}
         type={type}
         aria-label={label}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
-        readOnly={saving}
+        readOnly={saving || recovery !== undefined}
         maxLength={maxLength}
         value={draft}
         onChange={(event) => {
@@ -129,6 +171,22 @@ export function InlineField({
           {error}
         </span>
       )}
-    </span>
+      {recovery && (
+        <RecoveryNotice
+          state={recovery}
+          className="mt-1 text-xs"
+          onTryAgain={() => void tryAgain()}
+          onResubmit={() => {
+            if (draft !== null) void attempt(draft, true)
+          }}
+          onDismiss={() => {
+            setRecovery(undefined)
+            // The Dismiss button goes away with the notice, so keep focus in the still-open field.
+            input.current?.focus()
+            void invalidateAll(client)
+          }}
+        />
+      )}
+    </div>
   )
 }

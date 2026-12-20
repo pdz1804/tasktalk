@@ -2,7 +2,13 @@ import { CalendarDays, CalendarRange, Ellipsis, Folder, Inbox, Plus, Tag } from 
 import { useRef } from 'react'
 import type { ReactNode } from 'react'
 import { NavLink, useMatch, useNavigate } from 'react-router'
-import { useLeaveMenu } from '../../components/shell/app-shell.tsx'
+import {
+  taskDropTargetId,
+  useDroppable,
+  useLeaveMenu,
+  useTaskDrag,
+} from '../../components/shell/app-shell.tsx'
+import type { TaskDropTarget } from '../../components/shell/app-shell.tsx'
 import { Button } from '../../components/ui/button.tsx'
 import {
   DropdownMenu,
@@ -13,10 +19,11 @@ import {
 import { cn } from '../../lib/cn.ts'
 import { dialogBus } from '../../lib/dialog-bus.ts'
 import type { DialogRequest } from '../../lib/dialog-bus.ts'
+import { useMediaQuery } from '../../lib/use-media-query.ts'
 import { focusAfterDialog } from './focus-after-delete.ts'
 import { useDeleteLabel } from './mutations.ts'
 import { useLabels, useProjects, useTaskCounts } from './queries.ts'
-import { useToday } from './use-today.ts'
+import { useTimeZone, useToday } from './use-today.ts'
 import { viewPaths } from './views.ts'
 
 interface EntryProps {
@@ -49,6 +56,42 @@ function Entry({ to, icon: Icon, name, count }: EntryProps) {
         </>
       )}
     </NavLink>
+  )
+}
+
+function DropEntry({
+  target,
+  label,
+  disabled,
+  className,
+  children,
+}: {
+  target: TaskDropTarget
+  label: string
+  disabled?: boolean
+  className?: string
+  children: ReactNode
+}) {
+  const { setNodeRef, isOver } = useDroppable({
+    id: taskDropTargetId(target),
+    data: { label },
+    disabled,
+  })
+  const { activeTaskId } = useTaskDrag()
+  return (
+    <li
+      ref={setNodeRef}
+      data-drop-target={target.kind === 'today' ? 'today' : `project-${target.projectId}`}
+      className={cn(
+        className,
+        activeTaskId !== null &&
+          !disabled &&
+          'rounded-control outline-1 outline-dashed outline-accent',
+        isOver && 'bg-accent-soft outline-2 outline-accent',
+      )}
+    >
+      {children}
+    </li>
   )
 }
 
@@ -112,14 +155,17 @@ function Heading({ id, children }: { id: string; children: ReactNode }) {
 
 export function TaskSidebar() {
   const today = useToday()
-  const counts = useTaskCounts(today)
+  const timeZone = useTimeZone()
+  const counts = useTaskCounts(today, timeZone)
   const projects = useProjects()
   const labels = useLabels()
   const deleteLabel = useDeleteLabel()
   const openDialog = useOpenDialog()
   const navigate = useNavigate()
+  const wide = useMediaQuery('(min-width: 48rem)')
   const openProject = useMatch('/projects/:projectId')?.params.projectId
   const openLabel = useMatch('/labels/:labelId')?.params.labelId
+  const inbox = projects.data?.find((project) => project.isInbox)
   const failed = [counts, projects, labels].filter((query) => query.isError)
 
   const labelDelete = (id: string, name: string): DialogRequest => ({
@@ -163,12 +209,23 @@ export function TaskSidebar() {
         Add task
       </Button>
       <ul>
-        <li className="flex">
-          <Entry to={viewPaths.inbox} icon={Inbox} name="Inbox" count={counts.data?.inbox} />
-        </li>
-        <li className="flex">
+        {inbox ? (
+          <DropEntry
+            target={{ kind: 'project', projectId: inbox.id }}
+            label={inbox.name}
+            disabled={!wide}
+            className="flex"
+          >
+            <Entry to={viewPaths.inbox} icon={Inbox} name="Inbox" count={counts.data?.inbox} />
+          </DropEntry>
+        ) : (
+          <li className="flex">
+            <Entry to={viewPaths.inbox} icon={Inbox} name="Inbox" count={counts.data?.inbox} />
+          </li>
+        )}
+        <DropEntry target={{ kind: 'today' }} label="Today" disabled={!wide} className="flex">
           <Entry to={viewPaths.today} icon={CalendarDays} name="Today" count={counts.data?.today} />
-        </li>
+        </DropEntry>
         <li className="flex">
           <Entry
             to={viewPaths.upcoming}
@@ -184,7 +241,13 @@ export function TaskSidebar() {
         {projects.data
           ?.filter((project) => !project.isInbox)
           .map((project) => (
-            <li key={project.id} className="flex items-center gap-1">
+            <DropEntry
+              key={project.id}
+              target={{ kind: 'project', projectId: project.id }}
+              label={project.name}
+              disabled={!wide}
+              className="flex items-center gap-1"
+            >
               <Entry
                 to={viewPaths.project(project.id)}
                 icon={Folder}
@@ -204,7 +267,7 @@ export function TaskSidebar() {
                   },
                 ]}
               />
-            </li>
+            </DropEntry>
           ))}
       </ul>
       <Button
