@@ -19,10 +19,6 @@ import {
 
 type Handlers = Parameters<typeof fakeFetch>[0]
 
-// Typing through a whole dialog takes seconds on a busy machine. A test cut off at the usual five
-// goes on typing into the next test's dialog, which then fails as well.
-vi.setConfig({ testTimeout: 60_000 })
-
 export function setUpBrowser(): void {
   beforeEach(() => {
     stubMatchMedia({ width: 1280 })
