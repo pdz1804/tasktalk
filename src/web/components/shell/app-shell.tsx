@@ -1,3 +1,16 @@
+import {
+  DndContext,
+  KeyboardSensor,
+  MouseSensor,
+  TouchSensor,
+  pointerWithin,
+  rectIntersection,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core'
+import type { CollisionDetection, DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/core'
 import { CircleCheck, ListChecks, Menu, MessageSquare, X } from 'lucide-react'
 import {
   createContext,
@@ -74,6 +87,59 @@ export function useLeaveChat(): () => void {
   return useContext(LeaveChat)
 }
 
+export { useDraggable, useDroppable }
+
+export type TaskDropTarget = { kind: 'today' } | { kind: 'project'; projectId: string }
+
+const TODAY_DROP_ID = 'drop:today'
+const PROJECT_DROP_PREFIX = 'drop:project:'
+
+export function taskDropTargetId(target: TaskDropTarget): string {
+  return target.kind === 'today' ? TODAY_DROP_ID : `${PROJECT_DROP_PREFIX}${target.projectId}`
+}
+
+export function parseTaskDropTarget(id: string | number | null | undefined): TaskDropTarget | null {
+  if (typeof id !== 'string') return null
+  if (id === TODAY_DROP_ID) return { kind: 'today' }
+  if (!id.startsWith(PROJECT_DROP_PREFIX)) return null
+  const projectId = id.slice(PROJECT_DROP_PREFIX.length)
+  return projectId ? { kind: 'project', projectId } : null
+}
+
+export interface TaskDragState {
+  activeTaskId: string | null
+  overTarget: TaskDropTarget | null
+}
+
+const TaskDragContext = createContext<TaskDragState>({ activeTaskId: null, overTarget: null })
+
+export function useTaskDrag(): TaskDragState {
+  return useContext(TaskDragContext)
+}
+
+type TaskDropHandler = (taskId: string, target: TaskDropTarget) => void
+
+const TaskDropHandlerContext = createContext<(handler: TaskDropHandler) => () => void>(
+  () => () => {},
+)
+
+/** Registers what the active task list does when a row lands on a drop target. */
+export function useTaskDropHandler(handler: TaskDropHandler): void {
+  const register = useContext(TaskDropHandlerContext)
+  const latest = useRef(handler)
+  useEffect(() => {
+    latest.current = handler
+  }, [handler])
+  useEffect(() => register((taskId, target) => latest.current(taskId, target)), [register])
+}
+
+// A pointer has coordinates to test against; a keyboard move has none, so its over target is the
+// one the moved row overlaps.
+const dragCollision: CollisionDetection = (args) => {
+  const pointer = pointerWithin(args)
+  return pointer.length > 0 ? pointer : rectIntersection(args)
+}
+
 /** A tab of the bottom bar; the current one is underlined in ink. */
 const tabStyles = (current: boolean) =>
   cn(
@@ -104,6 +170,37 @@ export function AppShell() {
   const chatRef = useRef<HTMLElement>(null)
   const ChatPanel = chatPanel
   const navigate = useNavigate()
+  const [activeTaskId, setActiveTaskId] = useState<string | null>(null)
+  const [overTarget, setOverTarget] = useState<TaskDropTarget | null>(null)
+  const dropHandler = useRef<TaskDropHandler | null>(null)
+  const registerDropHandler = useCallback((handler: TaskDropHandler) => {
+    dropHandler.current = handler
+    return () => {
+      if (dropHandler.current === handler) dropHandler.current = null
+    }
+  }, [])
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(TouchSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor),
+  )
+  const clearDrag = () => {
+    setActiveTaskId(null)
+    setOverTarget(null)
+  }
+  const onDragStart = (event: DragStartEvent) => {
+    setActiveTaskId(String(event.active.id))
+    setOverTarget(null)
+  }
+  const onDragOver = (event: DragOverEvent) => {
+    setOverTarget(parseTaskDropTarget(event.over?.id))
+  }
+  const onDragEnd = (event: DragEndEvent) => {
+    const taskId = String(event.active.id)
+    const target = parseTaskDropTarget(event.over?.id)
+    clearDrag()
+    if (target) dropHandler.current?.(taskId, target)
+  }
 
   // Going somewhere else puts the slide-overs away, or they would stay over the page just asked for.
   // Adjusted during the render, so the new page is never painted behind an open panel.
@@ -218,185 +315,198 @@ export function AppShell() {
   }, [menuOpen, chatOpen])
 
   return (
-    <div className="flex h-dvh w-full overflow-hidden">
-      <a
-        inert={inertMain || inertSidebar}
-        href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[70] focus:rounded-control focus:bg-raised focus:px-3 focus:py-2"
-      >
-        Skip to content
-      </a>
+    <DndContext
+      sensors={sensors}
+      collisionDetection={dragCollision}
+      onDragStart={onDragStart}
+      onDragOver={onDragOver}
+      onDragEnd={onDragEnd}
+      onDragCancel={clearDrag}
+    >
+      <TaskDragContext value={{ activeTaskId, overTarget }}>
+        <TaskDropHandlerContext value={registerDropHandler}>
+          <div className="flex h-dvh w-full overflow-hidden">
+            <a
+              inert={inertMain || inertSidebar}
+              href="#main"
+              className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[70] focus:rounded-control focus:bg-raised focus:px-3 focus:py-2"
+            >
+              Skip to content
+            </a>
 
-      <aside
-        ref={menuPanel}
-        id="sidebar"
-        aria-label="Sidebar"
-        tabIndex={-1}
-        data-open={menuOpen}
-        inert={inertSidebar}
-        className={cn(
-          'flex w-72 max-w-[85vw] shrink-0 flex-col border-r border-line bg-panel outline-none transition-[translate,visibility] duration-(--dur-med) ease-(--ease-settle)',
-          'max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:-translate-x-full max-md:invisible max-md:data-[open=true]:visible max-md:data-[open=true]:translate-x-0 max-md:data-[open=true]:shadow-sheet',
-          'max-md:pb-[env(safe-area-inset-bottom)]',
-          'md:w-60',
-        )}
-      >
-        <div className="flex h-12 shrink-0 items-center gap-2 px-4 md:h-14">
-          <span
-            aria-hidden
-            className="flex size-7 shrink-0 items-center justify-center rounded-full border-[1.5px] border-accent text-accent"
-          >
-            <CircleCheck className="size-4" />
-          </span>
-          <Wordmark />
-        </div>
-        <nav aria-label="Views" className="min-h-0 flex-1 overflow-y-auto px-2">
-          <LeaveMenu value={leaveMenu}>
-            {sidebar.map((Item, index) => (
-              <PartBoundary key={index}>
+            <aside
+              ref={menuPanel}
+              id="sidebar"
+              aria-label="Sidebar"
+              tabIndex={-1}
+              data-open={menuOpen}
+              inert={inertSidebar}
+              className={cn(
+                'flex w-72 max-w-[85vw] shrink-0 flex-col border-r border-line bg-panel outline-none transition-[translate,visibility] duration-(--dur-med) ease-(--ease-settle)',
+                'max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:-translate-x-full max-md:invisible max-md:data-[open=true]:visible max-md:data-[open=true]:translate-x-0 max-md:data-[open=true]:shadow-sheet',
+                'max-md:pb-[env(safe-area-inset-bottom)]',
+                'md:w-60',
+              )}
+            >
+              <div className="flex h-12 shrink-0 items-center gap-2 px-4 md:h-14">
+                <span
+                  aria-hidden
+                  className="flex size-7 shrink-0 items-center justify-center rounded-full border-[1.5px] border-accent text-accent"
+                >
+                  <CircleCheck className="size-4" />
+                </span>
+                <Wordmark />
+              </div>
+              <nav aria-label="Views" className="min-h-0 flex-1 overflow-y-auto px-2">
+                <LeaveMenu value={leaveMenu}>
+                  {sidebar.map((Item, index) => (
+                    <PartBoundary key={index}>
+                      <Suspense fallback={null}>
+                        <Item />
+                      </Suspense>
+                    </PartBoundary>
+                  ))}
+                </LeaveMenu>
+              </nav>
+              <div className="shrink-0 border-t border-line p-2">
+                <AccountMenu />
+              </div>
+            </aside>
+
+            {/* Dims the page behind a slide-over: the sidebar below 768 px, the chat from 768 to 1023 px. */}
+            <button
+              type="button"
+              aria-label="Close panel"
+              tabIndex={-1}
+              data-menu={menuOpen}
+              data-chat={chatOpen}
+              onClick={() => {
+                closeMenu()
+                closeChat()
+              }}
+              className={cn(
+                'fixed inset-0 z-30 hidden bg-scrim',
+                'max-md:data-[menu=true]:block md:max-lg:data-[chat=true]:block',
+              )}
+            />
+
+            <div className="flex min-w-0 flex-1 flex-col">
+              <header
+                inert={inertMain}
+                className="flex h-12 shrink-0 items-center gap-1 border-b border-line bg-canvas px-2 lg:hidden"
+              >
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="md:hidden"
+                  aria-label="Menu"
+                  aria-controls="sidebar"
+                  aria-expanded={menuOpen}
+                  onClick={() => setMenuOpen((open) => !open)}
+                >
+                  <Menu className="size-5" aria-hidden />
+                </Button>
+                <Wordmark className="md:hidden" />
+                <Button
+                  variant="ghost"
+                  className="ml-auto max-md:hidden"
+                  aria-controls="chat"
+                  aria-expanded={chatOpen}
+                  onClick={() => setChatOpen((open) => !open)}
+                >
+                  <MessageSquare className="size-4" aria-hidden />
+                  Chat
+                </Button>
+              </header>
+              <main
+                id="main"
+                tabIndex={-1}
+                inert={inertMain}
+                className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto outline-none"
+              >
+                <PartBoundary>
+                  <Suspense fallback={<LoadingPage />}>
+                    <Outlet />
+                  </Suspense>
+                </PartBoundary>
+              </main>
+              {/* The inset is 0 unless the viewport covers the whole screen; until then the browser
+            itself keeps the page clear of the gesture area. */}
+              <nav
+                aria-label="Panels"
+                inert={menuCovers}
+                className="grid h-[calc(3.5rem+env(safe-area-inset-bottom))] shrink-0 grid-cols-2 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] md:hidden"
+              >
+                <button
+                  type="button"
+                  aria-current={chatOpen ? undefined : 'page'}
+                  onClick={closeChat}
+                  className={tabStyles(!chatOpen)}
+                >
+                  <ListChecks className="size-5" aria-hidden />
+                  Tasks
+                </button>
+                <button
+                  type="button"
+                  aria-controls="chat"
+                  aria-current={chatOpen ? 'page' : undefined}
+                  onClick={() => setChatOpen(true)}
+                  className={tabStyles(chatOpen)}
+                >
+                  <MessageSquare className="size-5" aria-hidden />
+                  Chat
+                </button>
+              </nav>
+            </div>
+
+            <aside
+              ref={chatRef}
+              id="chat"
+              aria-label="Chat"
+              tabIndex={-1}
+              data-open={chatOpen}
+              inert={inertChat}
+              className={cn(
+                'flex min-h-0 flex-col bg-panel outline-none transition-[translate,visibility] duration-(--dur-med) ease-(--ease-settle)',
+                // Phone: fills the page above the bottom bar.
+                'max-lg:invisible max-lg:fixed max-lg:inset-x-0 max-lg:top-0 max-lg:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] max-lg:z-30 max-lg:data-[open=true]:visible',
+                // Tablet: a 380 px panel from the right edge.
+                'md:max-lg:inset-x-auto md:max-lg:right-0 md:max-lg:bottom-0 md:max-lg:z-40 md:max-lg:w-[380px] md:max-lg:max-w-full md:max-lg:translate-x-full md:max-lg:border-l md:max-lg:border-control md:max-lg:data-[open=true]:translate-x-0 md:max-lg:data-[open=true]:shadow-sheet',
+                // Desktop: the third pane.
+                'lg:w-[380px] lg:shrink-0 lg:border-l lg:border-line',
+              )}
+            >
+              <div className="hidden h-12 shrink-0 items-center justify-end border-b border-line px-2 md:max-lg:flex">
+                <Button variant="ghost" size="icon" aria-label="Close chat" onClick={closeChat}>
+                  <X className="size-5" aria-hidden />
+                </Button>
+              </div>
+              <Slot empty="Chat is not installed in this build.">
+                {ChatPanel ? (
+                  <LeaveChat value={closeChat}>
+                    <PartBoundary>
+                      <Suspense fallback={null}>
+                        <ChatPanel />
+                      </Suspense>
+                    </PartBoundary>
+                  </LeaveChat>
+                ) : undefined}
+              </Slot>
+            </aside>
+
+            {overlays.map((Overlay, index) => (
+              <PartBoundary
+                key={index}
+                className="fixed inset-x-0 top-0 z-[70] border-b border-control bg-raised shadow-paper"
+              >
                 <Suspense fallback={null}>
-                  <Item />
+                  <Overlay />
                 </Suspense>
               </PartBoundary>
             ))}
-          </LeaveMenu>
-        </nav>
-        <div className="shrink-0 border-t border-line p-2">
-          <AccountMenu />
-        </div>
-      </aside>
-
-      {/* Dims the page behind a slide-over: the sidebar below 768 px, the chat from 768 to 1023 px. */}
-      <button
-        type="button"
-        aria-label="Close panel"
-        tabIndex={-1}
-        data-menu={menuOpen}
-        data-chat={chatOpen}
-        onClick={() => {
-          closeMenu()
-          closeChat()
-        }}
-        className={cn(
-          'fixed inset-0 z-30 hidden bg-scrim',
-          'max-md:data-[menu=true]:block md:max-lg:data-[chat=true]:block',
-        )}
-      />
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header
-          inert={inertMain}
-          className="flex h-12 shrink-0 items-center gap-1 border-b border-line bg-canvas px-2 lg:hidden"
-        >
-          <Button
-            variant="ghost"
-            size="icon"
-            className="md:hidden"
-            aria-label="Menu"
-            aria-controls="sidebar"
-            aria-expanded={menuOpen}
-            onClick={() => setMenuOpen((open) => !open)}
-          >
-            <Menu className="size-5" aria-hidden />
-          </Button>
-          <Wordmark className="md:hidden" />
-          <Button
-            variant="ghost"
-            className="ml-auto max-md:hidden"
-            aria-controls="chat"
-            aria-expanded={chatOpen}
-            onClick={() => setChatOpen((open) => !open)}
-          >
-            <MessageSquare className="size-4" aria-hidden />
-            Chat
-          </Button>
-        </header>
-        <main
-          id="main"
-          tabIndex={-1}
-          inert={inertMain}
-          className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto outline-none"
-        >
-          <PartBoundary>
-            <Suspense fallback={<LoadingPage />}>
-              <Outlet />
-            </Suspense>
-          </PartBoundary>
-        </main>
-        {/* The inset is 0 unless the viewport covers the whole screen; until then the browser
-            itself keeps the page clear of the gesture area. */}
-        <nav
-          aria-label="Panels"
-          inert={menuCovers}
-          className="grid h-[calc(3.5rem+env(safe-area-inset-bottom))] shrink-0 grid-cols-2 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] md:hidden"
-        >
-          <button
-            type="button"
-            aria-current={chatOpen ? undefined : 'page'}
-            onClick={closeChat}
-            className={tabStyles(!chatOpen)}
-          >
-            <ListChecks className="size-5" aria-hidden />
-            Tasks
-          </button>
-          <button
-            type="button"
-            aria-controls="chat"
-            aria-current={chatOpen ? 'page' : undefined}
-            onClick={() => setChatOpen(true)}
-            className={tabStyles(chatOpen)}
-          >
-            <MessageSquare className="size-5" aria-hidden />
-            Chat
-          </button>
-        </nav>
-      </div>
-
-      <aside
-        ref={chatRef}
-        id="chat"
-        aria-label="Chat"
-        tabIndex={-1}
-        data-open={chatOpen}
-        inert={inertChat}
-        className={cn(
-          'flex min-h-0 flex-col bg-panel outline-none transition-[translate,visibility] duration-(--dur-med) ease-(--ease-settle)',
-          // Phone: fills the page above the bottom bar.
-          'max-lg:invisible max-lg:fixed max-lg:inset-x-0 max-lg:top-0 max-lg:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] max-lg:z-30 max-lg:data-[open=true]:visible',
-          // Tablet: a 380 px panel from the right edge.
-          'md:max-lg:inset-x-auto md:max-lg:right-0 md:max-lg:bottom-0 md:max-lg:z-40 md:max-lg:w-[380px] md:max-lg:max-w-full md:max-lg:translate-x-full md:max-lg:border-l md:max-lg:border-control md:max-lg:data-[open=true]:translate-x-0 md:max-lg:data-[open=true]:shadow-sheet',
-          // Desktop: the third pane.
-          'lg:w-[380px] lg:shrink-0 lg:border-l lg:border-line',
-        )}
-      >
-        <div className="hidden h-12 shrink-0 items-center justify-end border-b border-line px-2 md:max-lg:flex">
-          <Button variant="ghost" size="icon" aria-label="Close chat" onClick={closeChat}>
-            <X className="size-5" aria-hidden />
-          </Button>
-        </div>
-        <Slot empty="Chat is not installed in this build.">
-          {ChatPanel ? (
-            <LeaveChat value={closeChat}>
-              <PartBoundary>
-                <Suspense fallback={null}>
-                  <ChatPanel />
-                </Suspense>
-              </PartBoundary>
-            </LeaveChat>
-          ) : undefined}
-        </Slot>
-      </aside>
-
-      {overlays.map((Overlay, index) => (
-        <PartBoundary
-          key={index}
-          className="fixed inset-x-0 top-0 z-[70] border-b border-control bg-raised shadow-paper"
-        >
-          <Suspense fallback={null}>
-            <Overlay />
-          </Suspense>
-        </PartBoundary>
-      ))}
-    </div>
+          </div>
+        </TaskDropHandlerContext>
+      </TaskDragContext>
+    </DndContext>
   )
 }

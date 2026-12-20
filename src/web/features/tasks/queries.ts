@@ -16,10 +16,10 @@ export function useTaskList(params: ListTasksQuery, enabled = true) {
   })
 }
 
-export function useTaskCounts(today: string) {
+export function useTaskCounts(today: string, timeZone: string) {
   return useQuery({
-    queryKey: [...queryKeys.tasks.counts, today],
-    queryFn: async () => unwrap(await api.api.tasks.counts.$get({ query: { today } })),
+    queryKey: [...queryKeys.tasks.counts, today, timeZone],
+    queryFn: async () => unwrap(await api.api.tasks.counts.$get({ query: { today, timeZone } })),
     placeholderData: keepPreviousData,
   })
 }

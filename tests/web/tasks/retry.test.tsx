@@ -1,0 +1,248 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { addDays, localDate } from '../../../src/shared/dates.ts'
+import type { Task } from '../../../src/shared/tasks.ts'
+import { NOT_APPLIED, TIMEOUT_UNKNOWN } from '../../../src/web/features/tasks/recovery.tsx'
+import { stubBrowserApis, stubMatchMedia } from '../foundation/helpers.tsx'
+import { makeTask } from './fixtures.ts'
+import { renderTasks, server, timeoutFirst } from './helpers.tsx'
+
+const today = localDate()
+const main = () => within(screen.getByRole('main'))
+const slow = { timeout: 10_000 }
+
+vi.setConfig({ testTimeout: 90_000 })
+
+beforeEach(() => {
+  stubMatchMedia({ width: 1280 })
+  stubBrowserApis()
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+describe('a quick add that times out', () => {
+  it('keeps what was typed and only sends it again when asked', async () => {
+    const user = userEvent.setup()
+    const due = addDays(today, 2)
+    const base = server(() => [], {
+      'POST /api/tasks': ({ body }) =>
+        Response.json(makeTask({ id: 'new', title: (body as { title: string }).title }), {
+          status: 201,
+        }),
+    })
+    const timed = timeoutFirst(base, 'POST', '/api/tasks')
+    await renderTasks(timed.fetch)
+    await screen.findByRole('link', { name: 'Home, 3 open' })
+
+    const title = main().getByRole('textbox', { name: 'Quick add title' })
+    const dueInput = main().getByLabelText('Quick add due date', { selector: 'input' })
+    const priority = main().getByRole('combobox', { name: 'Quick add priority' })
+    await user.type(title, 'Buy milk')
+    fireEvent.change(dueInput, { target: { value: due } })
+    await user.click(priority)
+    await user.click(await screen.findByRole('option', { name: 'Urgent' }))
+    await user.click(main().getByRole('button', { name: 'Quick add' }))
+
+    expect(await main().findByText(TIMEOUT_UNKNOWN)).toBeInTheDocument()
+    expect(title).toHaveValue('Buy milk')
+    expect(dueInput).toHaveValue(due)
+    expect(priority).toHaveTextContent('Urgent')
+    expect(title).toBeDisabled()
+    expect(timed.attempts()).toBe(1)
+    expect(base.calls.filter((call) => call.method === 'POST')).toHaveLength(0)
+
+    await user.click(main().getByRole('button', { name: 'Try again' }))
+    expect(await main().findByText(NOT_APPLIED)).toBeInTheDocument()
+    expect(timed.attempts()).toBe(1)
+    expect(
+      base.queries.some((query) => query.get('q') === 'Buy milk' && query.get('status') === 'all'),
+    ).toBe(true)
+
+    await user.click(main().getByRole('button', { name: 'Resubmit' }))
+    expect(await main().findByText('The task was added.')).toBeInTheDocument()
+    expect(timed.attempts()).toBe(2)
+    expect(base.calls.find((call) => call.method === 'POST')?.body).toEqual({
+      title: 'Buy milk',
+      dueDate: due,
+      priority: 'urgent',
+      projectId: 'inbox-id',
+    })
+    await waitFor(() => expect(title).toBeEnabled())
+    expect(title).toHaveValue('')
+    expect(dueInput).toHaveValue('')
+    expect(priority).toHaveTextContent('Medium')
+  })
+
+  it('accepts the task when checking finds that it was created', async () => {
+    const user = userEvent.setup()
+    let created = false
+    const base = server(() => (created ? [makeTask({ id: 'new', title: 'Buy milk' })] : []))
+    const timed = timeoutFirst(base, 'POST', '/api/tasks', () => {
+      created = true
+    })
+    await renderTasks(timed.fetch)
+    await screen.findByRole('link', { name: 'Home, 3 open' })
+    const title = main().getByRole('textbox', { name: 'Quick add title' })
+    await user.type(title, 'Buy milk')
+    await user.click(main().getByRole('button', { name: 'Quick add' }))
+
+    expect(await main().findByText(TIMEOUT_UNKNOWN)).toBeInTheDocument()
+    expect(timed.attempts()).toBe(1)
+    await user.click(main().getByRole('button', { name: 'Try again' }))
+
+    expect(await main().findByText('The task was added.')).toBeInTheDocument()
+    expect(timed.attempts()).toBe(1)
+    expect(base.calls.filter((call) => call.method === 'POST')).toHaveLength(0)
+    expect(title).toHaveValue('')
+    expect(title).toBeEnabled()
+  })
+})
+
+describe('an inline edit that times out', () => {
+  async function editTitle(
+    user: ReturnType<typeof userEvent.setup>,
+    timed: ReturnType<typeof timeoutFirst>,
+  ) {
+    await renderTasks(timed.fetch)
+    await user.click(await main().findByRole('button', { name: 'Edit title: Pay rent' }, slow))
+    const input = main().getByRole('textbox', { name: 'Title of Pay rent' })
+    await user.clear(input)
+    await user.type(input, 'New words{Enter}')
+    return input
+  }
+
+  it('keeps the draft and closes when the server already has it', async () => {
+    const user = userEvent.setup()
+    let task = makeTask()
+    const base = server(() => [task], {
+      'GET /api/tasks/t1': () => Response.json(task),
+      'PATCH /api/tasks/t1': ({ body }) => {
+        task = { ...task, ...(body as Partial<Task>) }
+        return Response.json(task)
+      },
+    })
+    const timed = timeoutFirst(base, 'PATCH', '/api/tasks/t1', () => {
+      task = { ...task, title: 'New words' }
+    })
+    const input = await editTitle(user, timed)
+
+    expect(await main().findByText(TIMEOUT_UNKNOWN)).toBeInTheDocument()
+    expect(input).toHaveValue('New words')
+    expect(input).toHaveAttribute('readonly')
+    expect(timed.attempts()).toBe(1)
+    expect(base.calls.filter((call) => call.method === 'PATCH')).toHaveLength(0)
+
+    await user.click(main().getByRole('button', { name: 'Try again' }))
+    expect(await main().findByRole('button', { name: 'Edit title: New words' })).toBeInTheDocument()
+    expect(timed.attempts()).toBe(1)
+    expect(base.calls.filter((call) => call.method === 'PATCH')).toHaveLength(0)
+  })
+
+  it('offers a manual resubmit when checking finds the old title', async () => {
+    const user = userEvent.setup()
+    let task = makeTask()
+    const base = server(() => [task], {
+      'GET /api/tasks/t1': () => Response.json(task),
+      'PATCH /api/tasks/t1': ({ body }) => {
+        task = { ...task, ...(body as Partial<Task>) }
+        return Response.json(task)
+      },
+    })
+    const timed = timeoutFirst(base, 'PATCH', '/api/tasks/t1')
+    const input = await editTitle(user, timed)
+
+    expect(await main().findByText(TIMEOUT_UNKNOWN)).toBeInTheDocument()
+    await user.click(main().getByRole('button', { name: 'Try again' }))
+    expect(await main().findByText(NOT_APPLIED)).toBeInTheDocument()
+    expect(input).toHaveValue('New words')
+    expect(timed.attempts()).toBe(1)
+
+    await user.click(main().getByRole('button', { name: 'Resubmit' }))
+    expect(await main().findByRole('button', { name: 'Edit title: New words' })).toBeInTheDocument()
+    expect(timed.attempts()).toBe(2)
+    expect(base.calls.filter((call) => call.method === 'PATCH')).toHaveLength(1)
+  })
+})
+
+describe('a row change that times out', () => {
+  it('checks the task before sending the completion again', async () => {
+    const user = userEvent.setup()
+    let task = makeTask({ id: 'a', title: 'Alpha' })
+    const base = server(() => (task.status === 'open' ? [task] : []), {
+      'GET /api/tasks/a': () => Response.json(task),
+      'POST /api/tasks/a/complete': () => {
+        task = { ...task, status: 'done' }
+        return Response.json(task)
+      },
+    })
+    const timed = timeoutFirst(base, 'POST', '/api/tasks/a/complete')
+    await renderTasks(timed.fetch)
+    const row = () => document.querySelector('#main [data-task="a"]') as HTMLElement
+    await main().findByRole('button', { name: 'Edit title: Alpha' }, slow)
+    await user.click(within(row()).getByRole('checkbox', { name: 'Complete Alpha' }))
+
+    await waitFor(() => expect(within(row()).getByText(TIMEOUT_UNKNOWN)).toBeInTheDocument(), slow)
+    expect(timed.attempts()).toBe(1)
+    expect(base.calls.filter((call) => call.method === 'POST')).toHaveLength(0)
+    expect(within(row()).getByRole('checkbox', { name: 'Complete Alpha' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+    expect(within(row()).getByRole('button', { name: 'Drag Alpha' })).toBeDisabled()
+
+    await user.click(within(row()).getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(within(row()).getByText(NOT_APPLIED)).toBeInTheDocument(), slow)
+    expect(timed.attempts()).toBe(1)
+    expect(base.calls.filter((call) => call.method === 'POST')).toHaveLength(0)
+
+    await user.click(within(row()).getByRole('button', { name: 'Resubmit' }))
+    await waitFor(
+      () => expect(main().queryByRole('button', { name: 'Edit title: Alpha' })).toBeNull(),
+      slow,
+    )
+    expect(timed.attempts()).toBe(2)
+    expect(base.calls.filter((call) => call.method === 'POST')).toHaveLength(1)
+  })
+})
+
+describe('a bulk change that times out', () => {
+  it('keeps the selection and checks the list before sending it again', async () => {
+    const user = userEvent.setup()
+    const tasks = [makeTask({ id: 'a', title: 'Alpha' }), makeTask({ id: 'b', title: 'Beta' })]
+    const base = server(() => tasks, {
+      'POST /api/tasks/bulk': () => new Response(null, { status: 204 }),
+    })
+    const timed = timeoutFirst(base, 'POST', '/api/tasks/bulk')
+    await renderTasks(timed.fetch)
+    await main().findByRole('button', { name: 'Edit title: Alpha' }, slow)
+    const toolbar = () => main().getByRole('toolbar', { name: 'Bulk actions' })
+    const selectedCount = () => within(toolbar()).getByText(/^\d+ selected$/)
+    await user.click(main().getByRole('button', { name: 'Select' }))
+    await user.click(await main().findByRole('checkbox', { name: 'Select Alpha' }))
+    await user.click(within(toolbar()).getByRole('button', { name: 'Complete' }))
+
+    expect(await main().findByText(TIMEOUT_UNKNOWN)).toBeInTheDocument()
+    expect(selectedCount()).toHaveTextContent('1 selected')
+    expect(within(toolbar()).getByRole('button', { name: 'Complete' })).toBeDisabled()
+    expect(main().getByRole('checkbox', { name: 'Select Alpha' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+    expect(timed.attempts()).toBe(1)
+    expect(base.calls.filter((call) => call.method === 'POST')).toHaveLength(0)
+
+    await user.click(main().getByRole('button', { name: 'Try again' }))
+    expect(await main().findByText(NOT_APPLIED)).toBeInTheDocument()
+    expect(selectedCount()).toHaveTextContent('1 selected')
+    expect(timed.attempts()).toBe(1)
+    expect(base.calls.filter((call) => call.method === 'POST')).toHaveLength(0)
+
+    await user.click(main().getByRole('button', { name: 'Resubmit' }))
+    await waitFor(() => expect(selectedCount()).toHaveTextContent('0 selected'))
+    expect(timed.attempts()).toBe(2)
+    expect(base.calls.filter((call) => call.method === 'POST')).toHaveLength(1)
+  })
+})
