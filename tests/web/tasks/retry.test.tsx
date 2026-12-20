@@ -1,14 +1,16 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { addDays, localDate } from '../../../src/shared/dates.ts'
 import type { Task } from '../../../src/shared/tasks.ts'
+import { InlineField } from '../../../src/web/features/tasks/inline-field.tsx'
 import {
   CHECK_FAILED,
   NOT_APPLIED,
   TIMEOUT_UNKNOWN,
 } from '../../../src/web/features/tasks/recovery.tsx'
-import { stubBrowserApis, stubMatchMedia } from '../foundation/helpers.tsx'
+import { freshQueryClient, stubBrowserApis, stubMatchMedia } from '../foundation/helpers.tsx'
 import { makeTask } from './fixtures.ts'
 import { failure, renderTasks, server, timeoutFirst } from './helpers.tsx'
 
@@ -290,11 +292,15 @@ describe('an inline edit that times out', () => {
     const listCallsBefore = base.calls.filter(
       (call) => call.method === 'GET' && call.path === '/api/tasks',
     ).length
-    await user.click(main().getByRole('button', { name: 'Dismiss' }))
+    const dismiss = main().getByRole('button', { name: 'Dismiss' })
+    dismiss.focus()
+    expect(dismiss).toHaveFocus()
+    await user.click(dismiss)
 
     expect(main().queryByText(CHECK_FAILED)).toBeNull()
     expect(input).not.toHaveAttribute('readonly')
     expect(input).toHaveValue('New words')
+    expect(input).toHaveFocus()
     await waitFor(() =>
       expect(
         base.calls.filter((call) => call.method === 'GET' && call.path === '/api/tasks').length,
@@ -302,6 +308,49 @@ describe('an inline edit that times out', () => {
     )
     expect(timed.attempts()).toBe(1)
     expect(base.calls.filter((call) => call.method === 'PATCH')).toHaveLength(0)
+  })
+
+  it('puts focus back on the input when Dismiss closes a failed check on its own', async () => {
+    const user = userEvent.setup()
+    const client = freshQueryClient()
+    const save = vi.fn().mockResolvedValue({
+      ok: false,
+      failure: { message: TIMEOUT_UNKNOWN, timeout: true },
+    })
+    const recheck = vi.fn().mockRejectedValue(new Error('offline'))
+    render(
+      <QueryClientProvider client={client}>
+        <InlineField
+          type="text"
+          value="Pay rent"
+          label="Title of Pay rent"
+          buttonLabel="Edit title: Pay rent"
+          check={() => undefined}
+          save={save}
+          recheck={recheck}
+        >
+          Pay rent
+        </InlineField>
+      </QueryClientProvider>,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Edit title: Pay rent' }))
+    const input = screen.getByRole('textbox', { name: 'Title of Pay rent' })
+    await user.clear(input)
+    await user.type(input, 'New words')
+    await user.keyboard('{Enter}')
+    expect(await screen.findByText(TIMEOUT_UNKNOWN)).toBeInTheDocument()
+    expect(save).toHaveBeenCalledWith('New words')
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText(CHECK_FAILED)).toBeInTheDocument()
+    const dismiss = screen.getByRole('button', { name: 'Dismiss' })
+    dismiss.focus()
+    await user.click(dismiss)
+
+    expect(input).not.toHaveAttribute('readonly')
+    expect(input).toHaveValue('New words')
+    expect(input).toHaveFocus()
   })
 })
 

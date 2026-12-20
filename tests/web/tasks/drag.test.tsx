@@ -34,28 +34,31 @@ function rect(left: number, top: number, width: number, height: number): DOMRect
 /** A viewport whose width can change mid-test, with the media query change events a browser sends. */
 function stubViewport(initialWidth: number) {
   const state = { width: initialWidth }
-  const lists = new Set<{ query: string; listeners: Set<() => void> }>()
+  const lists = new Map<string, Set<() => void>>()
   const matches = (query: string) => {
     const minWidth = /\(min-width:\s*([\d.]+)(rem|px)\)/.exec(query)
     return minWidth ? state.width >= Number(minWidth[1]) * (minWidth[2] === 'rem' ? 16 : 1) : false
   }
   vi.stubGlobal('matchMedia', (query: string) => {
-    const entry = { query, listeners: new Set<() => void>() }
-    lists.add(entry)
+    let listeners = lists.get(query)
+    if (!listeners) {
+      listeners = new Set()
+      lists.set(query, listeners)
+    }
+    const current = listeners
     return {
       media: query,
       get matches() {
         return matches(query)
       },
-      addEventListener: (_type: string, listener: () => void) => entry.listeners.add(listener),
-      removeEventListener: (_type: string, listener: () => void) =>
-        entry.listeners.delete(listener),
+      addEventListener: (_type: string, listener: () => void) => current.add(listener),
+      removeEventListener: (_type: string, listener: () => void) => current.delete(listener),
     }
   })
   return {
     setWidth(width: number) {
       state.width = width
-      lists.forEach((entry) => entry.listeners.forEach((listener) => listener()))
+      lists.forEach((listeners) => listeners.forEach((listener) => listener()))
     },
   }
 }
@@ -171,10 +174,15 @@ describe('dragging a task to move it', () => {
         return rect(500, 340, 100, 40)
       return undefined
     })
+    const live = () => document.querySelector('[role="status"][aria-live="assertive"]')
     drag.focus()
     await user.keyboard('{Enter}')
+    await waitFor(() => expect(live()).toHaveTextContent('Picked up Pay rent.'))
     await settleDrag()
-    await user.keyboard('{ArrowDown}{Enter}')
+    await user.keyboard('{ArrowDown}')
+    await waitFor(() => expect(live()).toHaveTextContent('Pay rent moved over Home.'))
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(live()).toHaveTextContent('Pay rent dropped on Home.'))
     await waitFor(() =>
       expect(bulkBody(fetch)).toEqual({
         action: 'move',

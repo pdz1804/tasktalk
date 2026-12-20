@@ -61,16 +61,22 @@ function Entry({ to, icon: Icon, name, count }: EntryProps) {
 
 function DropEntry({
   target,
+  label,
   disabled,
   className,
   children,
 }: {
   target: TaskDropTarget
+  label: string
   disabled?: boolean
   className?: string
   children: ReactNode
 }) {
-  const { setNodeRef, isOver } = useDroppable({ id: taskDropTargetId(target), disabled })
+  const { setNodeRef, isOver } = useDroppable({
+    id: taskDropTargetId(target),
+    data: { label },
+    disabled,
+  })
   const { activeTaskId } = useTaskDrag()
   return (
     <li
@@ -206,6 +212,7 @@ export function TaskSidebar() {
         {inbox ? (
           <DropEntry
             target={{ kind: 'project', projectId: inbox.id }}
+            label={inbox.name}
             disabled={!wide}
             className="flex"
           >
@@ -216,7 +223,7 @@ export function TaskSidebar() {
             <Entry to={viewPaths.inbox} icon={Inbox} name="Inbox" count={counts.data?.inbox} />
           </li>
         )}
-        <DropEntry target={{ kind: 'today' }} disabled={!wide} className="flex">
+        <DropEntry target={{ kind: 'today' }} label="Today" disabled={!wide} className="flex">
           <Entry to={viewPaths.today} icon={CalendarDays} name="Today" count={counts.data?.today} />
         </DropEntry>
         <li className="flex">
@@ -237,6 +244,7 @@ export function TaskSidebar() {
             <DropEntry
               key={project.id}
               target={{ kind: 'project', projectId: project.id }}
+              label={project.name}
               disabled={!wide}
               className="flex items-center gap-1"
             >

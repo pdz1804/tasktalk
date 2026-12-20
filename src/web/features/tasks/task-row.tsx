@@ -60,7 +60,7 @@ export function TaskRow({
   const shiftKey = useRef(false)
   const busy = quick.isPending || quick.recovery !== undefined || locked
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, isDragging } =
-    useDraggable({ id: task.id, data: { type: 'task' }, disabled: busy })
+    useDraggable({ id: task.id, data: { type: 'task', title: task.title }, disabled: busy })
   const setRowNode = useCallback(
     (node: HTMLLIElement | null) => {
       row.current = node

@@ -181,6 +181,8 @@ export function InlineField({
           }}
           onDismiss={() => {
             setRecovery(undefined)
+            // The Dismiss button goes away with the notice, so keep focus in the still-open field.
+            input.current?.focus()
             void invalidateAll(client)
           }}
         />

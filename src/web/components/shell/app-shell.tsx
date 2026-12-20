@@ -10,7 +10,14 @@ import {
   useSensor,
   useSensors,
 } from '@dnd-kit/core'
-import type { CollisionDetection, DragEndEvent, DragStartEvent } from '@dnd-kit/core'
+import type {
+  Active,
+  Announcements,
+  CollisionDetection,
+  DragEndEvent,
+  DragStartEvent,
+  Over,
+} from '@dnd-kit/core'
 import { CircleCheck, ListChecks, Menu, MessageSquare, X } from 'lucide-react'
 import {
   createContext,
@@ -145,6 +152,34 @@ export function useTaskDropHandler(handler: TaskDropHandler): void {
 // one the moved row overlaps.
 const dragCollision: CollisionDetection = (args) =>
   args.pointerCoordinates ? pointerWithin(args) : rectIntersection(args)
+
+function draggedTitle(active: Active): string {
+  const title = active.data.current?.title
+  return typeof title === 'string' ? title : String(active.id)
+}
+
+function dropLabel(over: Over | null): string | undefined {
+  const label = over?.data.current?.label
+  return typeof label === 'string' ? label : undefined
+}
+
+/** Spoken feedback for a keyboard drag, naming the task and the target instead of their ids. */
+const taskDragAnnouncements: Announcements = {
+  onDragStart: ({ active }) => `Picked up ${draggedTitle(active)}.`,
+  onDragOver: ({ active, over }) => {
+    const title = draggedTitle(active)
+    const label = dropLabel(over)
+    return label ? `${title} moved over ${label}.` : `${title} is not over a drop target.`
+  },
+  onDragEnd: ({ active, over }) => {
+    const title = draggedTitle(active)
+    const label = dropLabel(over)
+    return label ? `${title} dropped on ${label}.` : `${title} was not moved.`
+  },
+  onDragCancel: ({ active }) => `Moving ${draggedTitle(active)} was cancelled.`,
+}
+
+const taskDragAccessibility = { announcements: taskDragAnnouncements }
 
 /** A tab of the bottom bar; the current one is underlined in ink. */
 const tabStyles = (current: boolean) =>
@@ -318,6 +353,7 @@ export function AppShell() {
     <DndContext
       sensors={sensors}
       collisionDetection={dragCollision}
+      accessibility={taskDragAccessibility}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       onDragCancel={clearDrag}
