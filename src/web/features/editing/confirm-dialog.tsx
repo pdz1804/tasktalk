@@ -22,11 +22,11 @@ interface ConfirmDialogProps {
   onCancel: () => void
   /**
    * Reads server state after a timed-out write, so Try again can tell whether the action already
-   * took effect before offering to send it again.
+   * took effect before offering to send it again. Without one, the dialog says it could not check.
    */
-  check?: () => Promise<CheckOutcome>
+  check?: (() => Promise<CheckOutcome>) | undefined
   /** Finishes the dialog when a timed-out action is found to have been applied after all. */
-  onApplied?: () => void | Promise<void>
+  onApplied?: (() => void | Promise<void>) | undefined
   /**
    * For a question asked from inside another dialog: give focus back to the control that asked,
    * not to what opened the outer dialog.
@@ -62,7 +62,7 @@ export function ConfirmDialog({
         await onConfirm()
       } catch (failure) {
         const plan = {
-          check: check ?? (async (): Promise<CheckOutcome> => 'not-applied'),
+          check,
           applied: onApplied ?? onCancel,
           resubmit: async () => {
             await onConfirm()
@@ -141,6 +141,12 @@ export function BusConfirmDialog({
       destructive={request.destructive}
       onConfirm={confirm}
       onCancel={() => closeRequest(request)}
+      check={request.check}
+      onApplied={async () => {
+        await request.onApplied?.()
+        closeRequest(request)
+        void invalidateAll(client)
+      }}
     />
   )
 }

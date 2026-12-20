@@ -16,8 +16,8 @@ export type CheckOutcome =
   | 'handled'
 
 export interface TimeoutPlan {
-  /** Reads the relevant server state to see whether the lost write took effect. */
-  check: () => Promise<CheckOutcome>
+  /** Reads the relevant server state to see whether the lost write took effect; none if impossible. */
+  check?: (() => Promise<CheckOutcome>) | undefined
   /** Finishes the dialog as a success when the check found the write applied. */
   applied: () => void | Promise<void>
   /** Sends the same write again, only after the person chooses to. */
@@ -26,7 +26,7 @@ export interface TimeoutPlan {
   failed: (error: unknown) => void | Promise<void>
 }
 
-type Phase = 'idle' | 'unknown' | 'checking' | 'ready' | 'check-failed'
+type Phase = 'idle' | 'unknown' | 'checking' | 'ready' | 'check-failed' | 'unchecked'
 
 interface RecoveryState {
   phase: Phase
@@ -71,6 +71,10 @@ export function useTimeoutRetry() {
     setState({ phase: 'checking' })
     void runStep(async () => {
       try {
+        if (!current.check) {
+          setState({ phase: 'unchecked' })
+          return
+        }
         const outcome = await current.check()
         if (outcome === 'applied') {
           await current.applied()
@@ -146,6 +150,19 @@ export function TimeoutNotice({
         <p className="min-w-0 flex-1 text-danger">Could not check the server. {recovery.message}</p>
         <Button variant="secondary" disabled={recovery.busy} onClick={() => recovery.tryAgain()}>
           Try again
+        </Button>
+      </div>
+    )
+  }
+  if (recovery.phase === 'unchecked') {
+    return (
+      <div role="alert" className="flex flex-wrap items-center gap-2">
+        <p className="min-w-0 flex-1 text-danger">
+          Could not check the server, so your change may or may not have been {what}. Your entries
+          have been kept. You can send it again if you want to.
+        </p>
+        <Button variant="secondary" disabled={recovery.busy} onClick={() => recovery.resubmit()}>
+          {resubmitLabel}
         </Button>
       </div>
     )

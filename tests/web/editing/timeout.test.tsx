@@ -473,7 +473,7 @@ describe('recovering from a timed-out write', () => {
     expect(t.invalidated()).toBe(true)
   })
 
-  it('checks on Try again before resubmitting a confirmation asked through the bus', async () => {
+  it('never claims server state for a bus confirmation without a check, and only offers an explicit resubmit', async () => {
     const lost = timeout()
     let deletes = 0
     const t = setUp({
@@ -499,14 +499,49 @@ describe('recovering from a timed-out write', () => {
 
     await t.user.click(button('Try again'))
 
-    expect(await screen.findByText(/does not have this change yet/i)).toBeInTheDocument()
+    expect(await screen.findByText(/could not check/i)).toBeInTheDocument()
+    expect(screen.queryByText(/does not have this change yet/i)).toBeNull()
     expect(deletes).toBe(1)
+    expect(onConfirm).toHaveBeenCalledTimes(1)
 
     await t.user.click(button('Delete label again'))
 
     await closed()
     expect(deletes).toBe(2)
     expect(onConfirm).toHaveBeenCalledTimes(2)
+    expect(t.invalidated()).toBe(true)
+  })
+
+  it('uses the check and onApplied given to a bus confirmation', async () => {
+    const lost = timeout()
+    let deletes = 0
+    let deleted = false
+    const onApplied = vi.fn()
+    const t = setUp({
+      'DELETE /api/labels/l1': () => {
+        deletes += 1
+        deleted = true
+        return lost()
+      },
+    })
+    const onConfirm = vi.fn(() => apiFetch<void>('/labels/l1', { method: 'DELETE' }))
+    await t.open({
+      kind: 'confirm',
+      title: 'Delete the label "bills"?',
+      confirmLabel: 'Delete label',
+      destructive: true,
+      onConfirm,
+      check: async () => (deleted ? 'applied' : 'not-applied'),
+      onApplied,
+    })
+    await t.user.click(button('Delete label'))
+    await screen.findByText(/outcome is unknown/i)
+
+    await t.user.click(button('Try again'))
+
+    await closed()
+    expect(deletes).toBe(1)
+    expect(onApplied).toHaveBeenCalledTimes(1)
     expect(t.invalidated()).toBe(true)
   })
 
