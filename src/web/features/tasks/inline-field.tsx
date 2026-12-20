@@ -1,7 +1,9 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Input } from '../../components/ui/input.tsx'
 import { cn } from '../../lib/cn.ts'
+import { invalidateAll } from '../../lib/query.ts'
 import type { SaveOutcome } from './mutations.ts'
 import { RecoveryNotice } from './recovery.tsx'
 import type { RecoveryUi } from './recovery.tsx'
@@ -41,6 +43,7 @@ export function InlineField({
   save,
   recheck,
 }: InlineFieldProps) {
+  const client = useQueryClient()
   const [draft, setDraft] = useState<string | null>(null)
   const [error, setError] = useState<string>()
   const [saving, setSaving] = useState(false)
@@ -175,6 +178,10 @@ export function InlineField({
           onTryAgain={() => void tryAgain()}
           onResubmit={() => {
             if (draft !== null) void attempt(draft, true)
+          }}
+          onDismiss={() => {
+            setRecovery(undefined)
+            void invalidateAll(client)
           }}
         />
       )}

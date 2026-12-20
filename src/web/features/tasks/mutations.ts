@@ -116,6 +116,7 @@ export function useQuickChange(task: Task) {
   const dismiss = () => {
     setPending(null)
     setRecovery(undefined)
+    void invalidateAll(client)
   }
   return {
     ...mutation,

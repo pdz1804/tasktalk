@@ -200,6 +200,7 @@ export function QuickAdd({
             onDismiss={() => {
               setRecovery(undefined)
               setPending(undefined)
+              void invalidateAll(client)
             }}
           />
         </div>

@@ -1,6 +1,10 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  parseTaskDropTarget,
+  taskDropTargetId,
+} from '../../../src/web/components/shell/app-shell.tsx'
 import { THEME_KEY } from '../../../src/web/theme/theme.ts'
 import { dialogBus, useDialogRequestOf } from '../../../src/web/lib/dialog-bus.ts'
 import { requestOpenChat } from '../../../src/web/lib/shell-actions.ts'
@@ -51,6 +55,21 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals()
   dialogBus.close()
+})
+
+describe('drop target ids', () => {
+  it('keeps sidebar and list ids distinct while parsing both to the same move', () => {
+    const targets = [{ kind: 'today' as const }, { kind: 'project' as const, projectId: 'p1' }]
+    for (const target of targets) {
+      const sidebarId = taskDropTargetId(target)
+      const listId = taskDropTargetId(target, 'list')
+      expect(listId).not.toBe(sidebarId)
+      expect(parseTaskDropTarget(sidebarId)).toEqual(target)
+      expect(parseTaskDropTarget(listId)).toEqual(target)
+    }
+    expect(parseTaskDropTarget('list:drop:project:')).toBeNull()
+    expect(parseTaskDropTarget('drop:elsewhere')).toBeNull()
+  })
 })
 
 describe('shell with no feature installed', () => {

@@ -91,18 +91,27 @@ export { useDraggable, useDroppable }
 
 export type TaskDropTarget = { kind: 'today' } | { kind: 'project'; projectId: string }
 
+export type TaskDropSurface = 'sidebar' | 'list'
+
 const TODAY_DROP_ID = 'drop:today'
 const PROJECT_DROP_PREFIX = 'drop:project:'
+// dnd-kit keys droppables by id, so the sidebar and the in-list overlay need one id per surface.
+const LIST_DROP_PREFIX = 'list:'
 
-export function taskDropTargetId(target: TaskDropTarget): string {
-  return target.kind === 'today' ? TODAY_DROP_ID : `${PROJECT_DROP_PREFIX}${target.projectId}`
+export function taskDropTargetId(
+  target: TaskDropTarget,
+  surface: TaskDropSurface = 'sidebar',
+): string {
+  const base = target.kind === 'today' ? TODAY_DROP_ID : `${PROJECT_DROP_PREFIX}${target.projectId}`
+  return surface === 'list' ? `${LIST_DROP_PREFIX}${base}` : base
 }
 
 export function parseTaskDropTarget(id: string | number | null | undefined): TaskDropTarget | null {
   if (typeof id !== 'string') return null
-  if (id === TODAY_DROP_ID) return { kind: 'today' }
-  if (!id.startsWith(PROJECT_DROP_PREFIX)) return null
-  const projectId = id.slice(PROJECT_DROP_PREFIX.length)
+  const bare = id.startsWith(LIST_DROP_PREFIX) ? id.slice(LIST_DROP_PREFIX.length) : id
+  if (bare === TODAY_DROP_ID) return { kind: 'today' }
+  if (!bare.startsWith(PROJECT_DROP_PREFIX)) return null
+  const projectId = bare.slice(PROJECT_DROP_PREFIX.length)
   return projectId ? { kind: 'project', projectId } : null
 }
 
@@ -134,10 +143,8 @@ export function useTaskDropHandler(handler: TaskDropHandler): void {
 
 // A pointer has coordinates to test against; a keyboard move has none, so its over target is the
 // one the moved row overlaps.
-const dragCollision: CollisionDetection = (args) => {
-  const pointer = pointerWithin(args)
-  return pointer.length > 0 ? pointer : rectIntersection(args)
-}
+const dragCollision: CollisionDetection = (args) =>
+  args.pointerCoordinates ? pointerWithin(args) : rectIntersection(args)
 
 /** A tab of the bottom bar; the current one is underlined in ink. */
 const tabStyles = (current: boolean) =>

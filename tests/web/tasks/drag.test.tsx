@@ -31,6 +31,35 @@ function rect(left: number, top: number, width: number, height: number): DOMRect
   } as DOMRect
 }
 
+/** A viewport whose width can change mid-test, with the media query change events a browser sends. */
+function stubViewport(initialWidth: number) {
+  const state = { width: initialWidth }
+  const lists = new Set<{ query: string; listeners: Set<() => void> }>()
+  const matches = (query: string) => {
+    const minWidth = /\(min-width:\s*([\d.]+)(rem|px)\)/.exec(query)
+    return minWidth ? state.width >= Number(minWidth[1]) * (minWidth[2] === 'rem' ? 16 : 1) : false
+  }
+  vi.stubGlobal('matchMedia', (query: string) => {
+    const entry = { query, listeners: new Set<() => void>() }
+    lists.add(entry)
+    return {
+      media: query,
+      get matches() {
+        return matches(query)
+      },
+      addEventListener: (_type: string, listener: () => void) => entry.listeners.add(listener),
+      removeEventListener: (_type: string, listener: () => void) =>
+        entry.listeners.delete(listener),
+    }
+  })
+  return {
+    setWidth(width: number) {
+      state.width = width
+      lists.forEach((entry) => entry.listeners.forEach((listener) => listener()))
+    },
+  }
+}
+
 function stubRects(
   lookup: (element: Element) => DOMRect | undefined,
   fallback: () => DOMRect = () => rect(0, 0, 0, 0),
@@ -48,8 +77,9 @@ function bulkServer() {
   })
 }
 
-const bulkBody = (fetch: ReturnType<typeof bulkServer>) =>
-  fetch.calls.find((call) => call.path === '/api/tasks/bulk')?.body
+const bulkBodies = (fetch: ReturnType<typeof bulkServer>) =>
+  fetch.calls.filter((call) => call.path === '/api/tasks/bulk').map((call) => call.body)
+const bulkBody = (fetch: ReturnType<typeof bulkServer>) => bulkBodies(fetch)[0]
 
 function mouseDown(handle: HTMLElement, x: number, y: number) {
   fireEvent.mouseDown(handle, { button: 0, clientX: x, clientY: y })
@@ -166,9 +196,9 @@ describe('dragging a task to move it', () => {
       return undefined
     })
     mouseDown(drag, 500, 320)
-    const target = await main().findByRole('button', { name: 'Home' })
+    await main().findByRole('region', { name: 'Move task to' })
     await settleDrag()
-    expect(target).toBeInTheDocument()
+    expect(document.querySelector('#main [data-drop-target="project-p1"]')).not.toBeNull()
     expect(screen.queryByRole('button', { name: 'Drag Pay rent' })).not.toBeNull()
     fireEvent.mouseMove(document, { clientX: 80, clientY: 320 })
     fireEvent.mouseUp(document, { clientX: 80, clientY: 320 })
@@ -193,7 +223,7 @@ describe('dragging a task to move it', () => {
       return undefined
     })
     touchDown(drag, 500, 320)
-    await main().findByRole('button', { name: 'Today' })
+    await main().findByRole('region', { name: 'Move task to' })
     await settleDrag()
     fireEvent.touchMove(drag, { touches: [touchPoint(drag, 80, 370)] })
     fireEvent.touchEnd(drag, { changedTouches: [touchPoint(drag, 80, 370)] })
@@ -218,10 +248,11 @@ describe('dragging a task to move it', () => {
       return undefined
     })
     drag.focus()
-    await user.keyboard('{Enter}')
-    await main().findByRole('button', { name: 'Home' })
+    await user.keyboard(' ')
+    await main().findByRole('region', { name: 'Move task to' })
     await settleDrag()
-    await user.keyboard('{ArrowDown}{Enter}')
+    await user.keyboard('{ArrowDown}')
+    await user.keyboard(' ')
     await waitFor(() =>
       expect(bulkBody(fetch)).toEqual({
         action: 'move',
@@ -229,6 +260,58 @@ describe('dragging a task to move it', () => {
         projectId: 'p1',
       }),
     )
+  })
+
+  it('keeps the sidebar target working after a drag on a phone layout', async () => {
+    const viewport = stubViewport(360)
+    const fetch = bulkServer()
+    await renderTasks(fetch)
+    const drag = await main().findByRole('button', { name: 'Drag Pay rent' })
+    stubRects((element) => {
+      if (element.matches('[data-task="t1"]')) return rect(500, 300, 400, 60)
+      if (element.matches('#main [data-drop-target="project-p1"]')) return rect(50, 300, 100, 40)
+      if (element.matches('#main [data-drop-target="today"]')) return rect(50, 360, 100, 40)
+      if (element.matches('#sidebar [data-drop-target="project-p1"]')) return rect(20, 300, 200, 40)
+      if (element.matches('#sidebar [data-drop-target="today"]')) return rect(20, 350, 200, 40)
+      return undefined
+    })
+    mouseDown(drag, 500, 320)
+    await main().findByRole('region', { name: 'Move task to' })
+    await settleDrag()
+    fireEvent.mouseMove(document, { clientX: 80, clientY: 320 })
+    fireEvent.mouseUp(document, { clientX: 80, clientY: 320 })
+    await waitFor(() => expect(bulkBodies(fetch)).toHaveLength(1))
+
+    await act(async () => viewport.setWidth(1280))
+    await waitFor(() => expect(main().queryByRole('region', { name: 'Move task to' })).toBeNull())
+    const again = await main().findByRole('button', { name: 'Drag Pay rent' })
+    mouseDown(again, 500, 320)
+    fireEvent.mouseMove(document, { clientX: 100, clientY: 320 })
+    fireEvent.mouseUp(document, { clientX: 100, clientY: 320 })
+    await waitFor(() => expect(bulkBodies(fetch)).toHaveLength(2))
+    expect(bulkBodies(fetch)[1]).toEqual({
+      action: 'move',
+      taskIds: ['t1'],
+      projectId: 'p1',
+    })
+  })
+
+  it('does not drop on a target the dragged row overlaps while the pointer is elsewhere', async () => {
+    stubMatchMedia({ width: 1280 })
+    const fetch = bulkServer()
+    await renderTasks(fetch)
+    const drag = await main().findByRole('button', { name: 'Drag Pay rent' })
+    stubRects((element) => {
+      if (element.matches('[data-task="t1"]')) return rect(500, 300, 400, 60)
+      if (element.matches('#sidebar [data-drop-target="project-p1"]'))
+        return rect(700, 340, 100, 40)
+      return undefined
+    })
+    mouseDown(drag, 500, 320)
+    fireEvent.mouseMove(document, { clientX: 500, clientY: 345 })
+    fireEvent.mouseUp(document, { clientX: 500, clientY: 345 })
+    await settleDrag()
+    expect(bulkBodies(fetch)).toHaveLength(0)
   })
 
   it('shows the list targets as a fixed overlay without reflowing the rows', async () => {
@@ -258,13 +341,8 @@ describe('dragging a task to move it', () => {
     for (const layoutClass of before.row.split(' ')) expect(row).toHaveClass(layoutClass)
     expect(list.className).toBe(before.list)
     expect(list.parentElement?.className).toBe(before.section)
-    const targets = within(region).getAllByRole('button')
-    expect(targets.map((target) => target.tagName)).toEqual(['BUTTON', 'BUTTON', 'BUTTON'])
-    expect(targets.every((target) => !(target as HTMLButtonElement).disabled)).toBe(true)
-    for (const target of targets) {
-      ;(target as HTMLButtonElement).focus()
-      expect(target).toHaveFocus()
-    }
+    expect(region.querySelectorAll('[data-drop-target]')).toHaveLength(3)
+    expect(within(region).queryByRole('button')).toBeNull()
   })
 
   it('does nothing when the row is dropped away from a target', async () => {

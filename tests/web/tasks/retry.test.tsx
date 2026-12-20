@@ -157,6 +157,47 @@ describe('a quick add that times out', () => {
     expect(main().getByRole('button', { name: 'Quick add' })).toBeEnabled()
     expect(timed.attempts()).toBe(1)
   })
+
+  it('refreshes the list when Dismiss closes an unknown outcome whose check failed', async () => {
+    const user = userEvent.setup()
+    let created = false
+    let failList = false
+    const base = server(() => (created ? [makeTask({ id: 'new', title: 'Buy milk' })] : []), {
+      'GET /api/tasks': () =>
+        failList
+          ? failure(500, 'INTERNAL', 'Something broke.')
+          : Response.json(created ? [makeTask({ id: 'new', title: 'Buy milk' })] : []),
+      'POST /api/tasks': ({ body }) =>
+        Response.json(makeTask({ id: 'new', title: (body as { title: string }).title }), {
+          status: 201,
+        }),
+    })
+    const timed = timeoutFirst(base, 'POST', '/api/tasks', () => {
+      created = true
+    })
+    await renderTasks(timed.fetch)
+    await screen.findByRole('link', { name: 'Home, 3 open' })
+    const title = main().getByRole('textbox', { name: 'Quick add title' })
+    await user.type(title, 'Buy milk')
+    await user.click(main().getByRole('button', { name: 'Quick add' }))
+
+    expect(await main().findByText(TIMEOUT_UNKNOWN)).toBeInTheDocument()
+    expect(main().queryByRole('button', { name: 'Edit title: Buy milk' })).toBeNull()
+    failList = true
+    await user.click(main().getByRole('button', { name: 'Try again' }))
+    expect(await main().findByText(CHECK_FAILED)).toBeInTheDocument()
+    failList = false
+    const countsBefore = base.calls.filter((call) => call.path === '/api/tasks/counts').length
+    await user.click(main().getByRole('button', { name: 'Dismiss' }))
+
+    expect(await main().findByRole('button', { name: 'Edit title: Buy milk' })).toBeInTheDocument()
+    await waitFor(() =>
+      expect(base.calls.filter((call) => call.path === '/api/tasks/counts').length).toBeGreaterThan(
+        countsBefore,
+      ),
+    )
+    expect(timed.attempts()).toBe(1)
+  })
 })
 
 describe('an inline edit that times out', () => {
@@ -223,6 +264,45 @@ describe('an inline edit that times out', () => {
     expect(timed.attempts()).toBe(2)
     expect(base.calls.filter((call) => call.method === 'PATCH')).toHaveLength(1)
   })
+
+  it('unlocks the field while keeping the draft when Dismiss closes a failed check', async () => {
+    const user = userEvent.setup()
+    let task = makeTask()
+    let failCheck = false
+    const base = server(() => [task], {
+      'GET /api/tasks/t1': () =>
+        failCheck ? failure(500, 'INTERNAL', 'Something broke.') : Response.json(task),
+      'PATCH /api/tasks/t1': ({ body }) => {
+        task = { ...task, ...(body as Partial<Task>) }
+        return Response.json(task)
+      },
+    })
+    const timed = timeoutFirst(base, 'PATCH', '/api/tasks/t1', () => {
+      task = { ...task, title: 'New words' }
+    })
+    const input = await editTitle(user, timed)
+
+    expect(await main().findByText(TIMEOUT_UNKNOWN)).toBeInTheDocument()
+    expect(input).toHaveAttribute('readonly')
+    failCheck = true
+    await user.click(main().getByRole('button', { name: 'Try again' }))
+    expect(await main().findByText(CHECK_FAILED)).toBeInTheDocument()
+    const listCallsBefore = base.calls.filter(
+      (call) => call.method === 'GET' && call.path === '/api/tasks',
+    ).length
+    await user.click(main().getByRole('button', { name: 'Dismiss' }))
+
+    expect(main().queryByText(CHECK_FAILED)).toBeNull()
+    expect(input).not.toHaveAttribute('readonly')
+    expect(input).toHaveValue('New words')
+    await waitFor(() =>
+      expect(
+        base.calls.filter((call) => call.method === 'GET' && call.path === '/api/tasks').length,
+      ).toBeGreaterThan(listCallsBefore),
+    )
+    expect(timed.attempts()).toBe(1)
+    expect(base.calls.filter((call) => call.method === 'PATCH')).toHaveLength(0)
+  })
 })
 
 describe('a row change that times out', () => {
@@ -264,6 +344,48 @@ describe('a row change that times out', () => {
     expect(timed.attempts()).toBe(2)
     expect(base.calls.filter((call) => call.method === 'POST')).toHaveLength(1)
   })
+
+  it('refreshes the list when Dismiss closes an unknown completion', async () => {
+    const user = userEvent.setup()
+    let task = makeTask({ id: 'a', title: 'Alpha' })
+    let listFails = false
+    const base = server(() => (task.status === 'open' ? [task] : []), {
+      'GET /api/tasks': () =>
+        listFails
+          ? failure(400, 'VALIDATION_ERROR', 'The list could not be loaded.')
+          : Response.json(task.status === 'open' ? [task] : []),
+      'POST /api/tasks/a/complete': () => {
+        task = { ...task, status: 'done' }
+        return Response.json(task)
+      },
+    })
+    const timed = timeoutFirst(base, 'POST', '/api/tasks/a/complete', () => {
+      task = { ...task, status: 'done' }
+      listFails = true
+    })
+    await renderTasks(timed.fetch)
+    const row = () => document.querySelector('#main [data-task="a"]') as HTMLElement
+    await main().findByRole('button', { name: 'Edit title: Alpha' }, slow)
+    await user.click(within(row()).getByRole('checkbox', { name: 'Complete Alpha' }))
+
+    await waitFor(() => expect(within(row()).getByText(TIMEOUT_UNKNOWN)).toBeInTheDocument(), slow)
+    expect(main().getByRole('button', { name: 'Edit title: Alpha' })).toBeInTheDocument()
+    listFails = false
+    const countsBefore = base.calls.filter((call) => call.path === '/api/tasks/counts').length
+    await user.click(within(row()).getByRole('button', { name: 'Dismiss' }))
+
+    await waitFor(
+      () => expect(main().queryByRole('button', { name: 'Edit title: Alpha' })).toBeNull(),
+      slow,
+    )
+    await waitFor(() =>
+      expect(base.calls.filter((call) => call.path === '/api/tasks/counts').length).toBeGreaterThan(
+        countsBefore,
+      ),
+    )
+    expect(timed.attempts()).toBe(1)
+    expect(base.calls.filter((call) => call.method === 'POST')).toHaveLength(0)
+  })
 })
 
 describe('a bulk change that times out', () => {
@@ -302,5 +424,38 @@ describe('a bulk change that times out', () => {
     await waitFor(() => expect(selectedCount()).toHaveTextContent('0 selected'))
     expect(timed.attempts()).toBe(2)
     expect(base.calls.filter((call) => call.method === 'POST')).toHaveLength(1)
+  })
+
+  it('refreshes the list when Dismiss closes an unknown bulk change', async () => {
+    const user = userEvent.setup()
+    let task = makeTask({ id: 'a', title: 'Alpha' })
+    const base = server(() => (task.status === 'open' ? [task] : []), {
+      'POST /api/tasks/bulk': () => new Response(null, { status: 204 }),
+    })
+    const timed = timeoutFirst(base, 'POST', '/api/tasks/bulk', () => {
+      task = { ...task, status: 'done' }
+    })
+    await renderTasks(timed.fetch)
+    await main().findByRole('button', { name: 'Edit title: Alpha' }, slow)
+    const toolbar = () => main().getByRole('toolbar', { name: 'Bulk actions' })
+    await user.click(main().getByRole('button', { name: 'Select' }))
+    await user.click(await main().findByRole('checkbox', { name: 'Select Alpha' }))
+    await user.click(within(toolbar()).getByRole('button', { name: 'Complete' }))
+
+    expect(await main().findByText(TIMEOUT_UNKNOWN)).toBeInTheDocument()
+    expect(main().getByRole('button', { name: 'Edit title: Alpha' })).toBeInTheDocument()
+    const countsBefore = base.calls.filter((call) => call.path === '/api/tasks/counts').length
+    await user.click(main().getByRole('button', { name: 'Dismiss' }))
+
+    await waitFor(() =>
+      expect(main().queryByRole('button', { name: 'Edit title: Alpha' })).toBeNull(),
+    )
+    await waitFor(() =>
+      expect(base.calls.filter((call) => call.path === '/api/tasks/counts').length).toBeGreaterThan(
+        countsBefore,
+      ),
+    )
+    expect(timed.attempts()).toBe(1)
+    expect(base.calls.filter((call) => call.method === 'POST')).toHaveLength(0)
   })
 })

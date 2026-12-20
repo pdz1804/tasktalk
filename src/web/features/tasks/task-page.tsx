@@ -113,17 +113,19 @@ function Missing({ what }: { what: 'Project' | 'Label' }) {
   )
 }
 
-function DropTargetButton({ target, label }: { target: TaskDropTarget; label: string }) {
-  const { setNodeRef, isOver } = useDroppable({ id: taskDropTargetId(target) })
+function DropTarget({ target, label }: { target: TaskDropTarget; label: string }) {
+  const { setNodeRef, isOver } = useDroppable({ id: taskDropTargetId(target, 'list') })
   return (
-    <Button
+    <span
       ref={setNodeRef}
-      variant="secondary"
       data-drop-target={target.kind === 'today' ? 'today' : `project-${target.projectId}`}
-      className={cn(isOver && 'bg-accent-soft ring-2 ring-accent')}
+      className={cn(
+        'inline-flex h-10 shrink-0 items-center justify-center rounded-control border border-control bg-raised px-4 text-base font-semibold whitespace-nowrap select-none md:h-8 md:px-3 md:text-sm',
+        isOver && 'bg-accent-soft ring-2 ring-accent',
+      )}
     >
       {label}
-    </Button>
+    </span>
   )
 }
 
@@ -367,6 +369,7 @@ export function TaskPage({ spec }: { spec: ViewSpec }) {
       onDismiss={() => {
         setRecovery(undefined)
         setBulkError(undefined)
+        void invalidateAll(client)
       }}
     />
   )
@@ -596,9 +599,9 @@ export function TaskPage({ spec }: { spec: ViewSpec }) {
         >
           <p className="pb-1 text-xs text-fg-muted">Drop the task to move it</p>
           <div className="flex flex-wrap gap-2">
-            <DropTargetButton target={{ kind: 'today' }} label="Today" />
+            <DropTarget target={{ kind: 'today' }} label="Today" />
             {(projects.data ?? []).map((project) => (
-              <DropTargetButton
+              <DropTarget
                 key={project.id}
                 target={{ kind: 'project', projectId: project.id }}
                 label={project.name}
