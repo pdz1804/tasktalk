@@ -52,6 +52,9 @@ export function useTimeoutRetry() {
     setBusy(true)
     try {
       await step()
+    } catch (error) {
+      // A handler that rejects still leaves the person with a way out instead of a stuck dialog.
+      setState({ phase: 'check-failed', message: messageOf(error) })
     } finally {
       working.current = false
       setBusy(false)
@@ -105,9 +108,14 @@ export function useTimeoutRetry() {
           setState({ phase: 'unknown' })
           return
         }
-        plan.current = null
-        setState(IDLE)
-        await current.failed(error)
+        try {
+          await current.failed(error)
+          plan.current = null
+          setState(IDLE)
+        } catch (refusalError) {
+          // Keep the plan so Try again still has something to recover from.
+          setState({ phase: 'check-failed', message: messageOf(refusalError) })
+        }
       }
     })
   }
