@@ -1,6 +1,6 @@
 ---
 title: Test map
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # Test map
@@ -39,6 +39,7 @@ npm test runs the Backend, Frontend and Integration rows together (all vitest pr
 | Feature registry, theme choice, query invalidation on a receipt, highlight store | component and hook tests (jsdom) | State without a browser |
 | Forms, dialogs, list rows, empty and error states, chat panel states (no model, error, approval) | component tests (jsdom and Testing Library) | What a part shows and does for given data |
 | Real focus handling, layout at three widths, streaming in a real browser, cookies, reload | end to end | Needs a real browser |
+| Flow journeys J16–J21 (checklist, repeat, quick add, bulk, keyboard drag, command palette, account sessions, export and mapped import, local-day progress, timeout recovery) | end to end, J16–J18 in `e2e/editing.spec.ts` and J19–J21 in `e2e/account-data.spec.ts` | Real cookies for two sessions, a real clock, downloads and a route-level timeout |
 | Accessibility rules | end to end with axe, on every screen and chat state in two themes (J10) | axe needs a rendered page and real styles |
 | Motion: its length, that it can be interrupted, and that it is gone when less is asked for | end to end, read from the running animations | jsdom runs no transition, animation or view transition |
 | A real model fills the tool schemas well | live | Only a real model can fail this |
@@ -81,7 +82,7 @@ Run against the built app on port 4312 (fresh `data/e2e.db`, the scripted mock m
 | J5 | Chat: delete a task, choose Keep, ask again, choose Delete | Nothing deleted after Keep; deleted after Delete; receipt says so |
 | J6 | Chat model error | The error with "Try again"; earlier changes still there; the next message works |
 | J7 | The second server, with no model configured | "No AI model configured" and a disabled input; the task UI still works |
-| J8 | Two accounts | B never sees A's tasks in any view or search; B's chat (script `foreign-update:<id>`) cannot find or change A's task by title or id; A's direct URL fetch of B's task id is 404 |
+| J8 | Two accounts | B never sees A's tasks in any view or search; B's chat (script `foreign-update:<id>`) cannot find or change A's task by title or id; A's direct URL fetch of B's task id is 404; A's checklist item and repeat rule survive a reload and reopening the task dialog |
 | J9 | Widths 1280, 900, 768, 390 and 360 px | Three panes; the chat as a slide-over at 900 and 768 px; one pane and a bottom bar on a phone; no sideways scroll at any of the five, also with the longest project and label names at 360 px; targets at least 40 px high and wide in the list and chat at 390 px, and in the header, list, menus, pickers, dialogs, chat and bottom bar at 360 px; the bottom bar stays above an emulated 34 px gesture area |
 | J10 | Theme and keyboard | Light and dark both pass axe on sign-in, sign-up, the list, empty and not-found views, each dialog, the account menu, the phone list, menu and chat, and the chat ready, thinking, streaming, with receipts and a question, with a model error and with no model; the whole of J2 done with the keyboard only; Shift+Tab up a scrolled list never puts the focused control under a group heading |
 | J11 | Seeded data | After npm run db:seed the demo account shows the made-up projects and about 20 tasks |
@@ -89,6 +90,14 @@ Run against the built app on port 4312 (fresh `data/e2e.db`, the scripted mock m
 | J13 | A title that looks like a script | Shown as text in the row, the edit field, the delete question, the chat question and the receipt; nothing runs and nothing is fetched |
 | J14 | Delete the project on screen, with and without motion | The Inbox heading has focus; the only request naming the project is the delete itself; no refused request and no console error |
 | J15 | Starter suggestions | Each fills the message box and focuses it; nothing is sent until the person presses Enter |
+| J16 | Checklist, repeat and chat completion | Add, tick, rename and delete checklist items in the task dialog and see the completed/total count on the row; completing a repeating task keeps the done task and opens its next occurrence with fresh unchecked items; a chat completion uses the same repeat rule |
+| J17 | Quick add, bulk changes and keyboard drag | Quick add creates a task from the explicit date, priority and project controls with the words only as its title; select by checkbox, Shift-click and Ctrl+A, then complete, reopen, move, set priority, set or clear due date and delete with a count confirmation; drag or Move to a project or Today with mouse, touch and keyboard, and the list shows drop targets while the sidebar is hidden |
+| J18 | Command palette and shortcuts | Ctrl/Cmd+K opens the palette and Escape closes it; it navigates to views, projects and labels, runs new task, theme, open chat and Settings, and searches open and done tasks on and off the list; n, /, g then i/t/u and ? act in a list and stay inactive while typing or while a dialog is open |
+| J19 | Two sessions, password change, revoke, delete and isolation | Two contexts of one account; changing the password in one signs the other out; the other signs in with the new password and its session can be revoked from Settings; deleting the account with email and password lands on sign-in and the account no longer signs in; a second account never sees or fetches the first one's project, label, task or export |
+| J20 | Export and mapped import | Export JSON from Settings downloads the account's projects, labels, tasks and checklists; importing it into a fresh account adds the tasks with fresh ids plus the unmatched project and labels, matching the existing Inbox; a bad file shows row-level errors naming the collection and row and changes nothing |
+| J21 | Local-day progress and timeout recovery | The Today progress badge counts open tasks due today or earlier and done tasks completed on the browser's local calendar day, including tasks without a date, in a zone whose local date differs from UTC; a timed-out quick add keeps the typed title, date and priority, says the outcome is unknown, Try again re-checks the server without sending the write again, and Resubmit adds the task |
+
+J16 to J18 live in `e2e/editing.spec.ts` (end to end) and J19 to J21 in `e2e/account-data.spec.ts` (end to end). J8 lives in `e2e/isolation.spec.ts`; J10 lives in `e2e/theme.spec.ts`.
 
 What these do not prove: axe does not judge the contrast of the shimmering "Thinking…" text, which is painted by a gradient between two colours that the theme test checks; the phone chat takes the page's place without sliding, so only the menu and the tablet chat are measured as slide-overs; only Chromium is run.
 
